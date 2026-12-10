@@ -1,75 +1,102 @@
 @import "tailwindcss";
 
-/* 1. RCB PROFESSIONAL COLOR PALETTE */
+/* 1. NYAYA AI JUDICIAL DESIGN SYSTEM TOKENS */
 @theme {
-  --color-background: #0a0a0a;
-  --color-foreground: #ffffff;
-  --color-master-sidebar: #0f0f0f;
-  --color-accent-red: #f21c1c; /* RCB Crimson Red */
-  --color-accent-gold: #ecb31c; /* RCB Royal Gold */
-  --color-accent-black: #1a1a1a; /* Deep Coal Black */
+  --color-navy-deep: #08111F;
+  --color-navy-chambers: #0D192B;
+  --color-navy-elevated: #13233B;
+  --color-ivory: #F7F4EC;
+  --color-ivory-card: #FAF8F3;
+  --color-ivory-muted: #E9E3D5;
+  --color-gold-champagne: #C6A463;
+  --color-gold-soft: #DFC792;
+  --color-ink-dark: #141E30;
+  --color-ink-muted: #5A667A;
+  --font-serif: var(--font-serif), "Cormorant Garamond", Georgia, serif;
+  --font-sans: var(--font-sans), "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: var(--font-mono), "JetBrains Mono", monospace;
 }
 
-/* 2. CORE LAYOUT STABILIZERS */
 :root {
-  --background: #0a0a0a;
-  --foreground: #ffffff;
-  --primary-red: #f21c1c;
-  --royal-gold: #ecb31c;
+  --background: #08111F;
+  --foreground: #F7F4EC;
+  --champagne: #C6A463;
+  --champagne-soft: #DFC792;
+  --navy-surface: #0D192B;
 }
 
 body {
   background-color: var(--background);
   color: var(--foreground);
-  font-family: 'Outfit', 'Inter', sans-serif;
+  font-family: var(--font-sans), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
-  background-image: 
-    radial-gradient(ellipse at top left, rgba(242, 28, 28, 0.15) 0%, transparent 45%),
-    radial-gradient(ellipse at bottom right, rgba(236, 179, 28, 0.12) 0%, transparent 45%),
-    radial-gradient(ellipse at center, rgba(10, 10, 10, 0.8) 0%, transparent 50%);
+  background-image:
+    radial-gradient(ellipse at top left, rgba(198, 164, 99, 0.08) 0%, transparent 48%),
+    radial-gradient(ellipse at bottom right, rgba(24, 52, 94, 0.35) 0%, transparent 55%);
   background-attachment: fixed;
 }
 
-
-/* 3. ORIGINAL COMPONENT STYLING */
-/* Side-by-Side Video Containers */
-.video-feed-container {
-  position: relative;
-  border-radius: 30px;
-  border-width: 2px;
-  border-color: #1e293b; /* slate-800 */
-  background-color: #0f172a; /* slate-900 */
-  overflow: hidden;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+.font-serif-display {
+  font-family: var(--font-serif), Georgia, serif;
 }
 
-/* Professional White Panels */
-.glass-card {
-  background-color: white;
-  border: 1px solid #e2e8f0; /* slate-200 */
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
-  border-radius: 40px;
-}
-.glow-capture {
-  overflow: visible !important;
-  perspective: 1000px;
+/* Subtle glass surfaces */
+.glass-navy {
+  background: rgba(13, 25, 43, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(198, 164, 99, 0.18);
 }
 
-/* 4. ANIMATIONS */
-@keyframes zoom-in-95 {
-  from { opacity: 0; transform: scale(0.95); }
-  to { opacity: 1; transform: scale(1); }
+.glass-ivory {
+  background: rgba(250, 248, 243, 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(20, 30, 48, 0.1);
+}
+
+/* Accessible focus outlines */
+:focus-visible {
+  outline: 2px solid #C6A463;
+  outline-offset: 2px;
+}
+
+/* Subtle entrance animation */
+@keyframes editorial-fade {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .animate-in {
-  animation: zoom-in-95 0.3s ease-out forwards;
+  animation: editorial-fade 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* 5. SCROLLBAR HIDING */
+/* Refined scrollbars */
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
 }
 .scrollbar-hide {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(8, 17, 31, 0.4);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(198, 164, 99, 0.28);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(198, 164, 99, 0.5);
 }

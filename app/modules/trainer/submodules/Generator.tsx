@@ -1,7 +1,9 @@
 "use client";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { FileText, MapPin, Scale, Sparkles } from "lucide-react";
 import { getBackendUrl } from "@/app/lib/legal_service";
+import { EmptyState, ErrorState, LoadingState } from "@/app/components/ui/StateDisplay";
 
 const indianLaws = [
   "Indian Penal Code (IPC) / Bharatiya Nyaya Sanhita (BNS)",
@@ -34,9 +36,14 @@ export default function Generator() {
   const [selectedLaw, setSelectedLaw] = useState("");
   const [scenario, setScenario] = useState<ScenarioData | null>(null);
   const [loading, setLoading] = useState(false);
+  const [validationError, setValidationError] = useState("");
 
   const generateScenario = async () => {
-    if (!selectedLaw) return;
+    if (!selectedLaw) {
+      setValidationError("Please choose an Indian statutory domain before generating a brief.");
+      return;
+    }
+    setValidationError("");
     setLoading(true);
     setScenario(null);
 
@@ -48,39 +55,45 @@ export default function Generator() {
         accusedName: "Rahul Malhotra",
         victimName: "Siddharth Verma",
         sections: "BNS Section 303, Section 305",
-        summary: "The accused is alleged to have entered the victim's premises and removed a high-value laptop and documents without consent. CCTV footage shows a person matching the accused's description leaving the area.",
-        prosecution: "Argues that the intent to steal is evident from the time of entry and the concealment of the item. Fingerprints found at the scene match the accused.",
-        defense: "Claims mistaken identity and that the accused was in a different part of the city. Alibi witnesses are being produced.",
+        summary:
+          "The accused is alleged to have entered the victim's premises and removed a high-value laptop and documents without consent. CCTV footage shows a person matching the accused's description leaving the area.",
+        prosecution:
+          "Argues that the intent to steal is evident from the time of entry and the concealment of the item. Fingerprints found at the scene match the accused.",
+        defense:
+          "Claims mistaken identity and that the accused was in a different part of the city. Alibi witnesses are being produced.",
         keyEvidence: "- CCTV Footage\n- Fingerprint Analysis\n- Stolen Item Recovery",
-        charges: "Theft in dwelling house, Dishonest misappropriation of property."
+        charges: "Theft in dwelling house, Dishonest misappropriation of property.",
       },
       "Code of Criminal Procedure (CrPC) / BNSS": {
-        caseTitle: "In re: Bail Application of Amit Shah",
+        caseTitle: "In re: Bail Application of Amit Sharma",
         caseNumber: `BAIL-${new Date().getFullYear()}-042`,
         court: "Sessions Court, Mumbai",
-        accusedName: "Amit Shah (Accused)",
+        accusedName: "Amit Sharma (Accused)",
         victimName: "State of Maharashtra",
         sections: "BNSS Section 480, 482",
-        summary: "The applicant seeks regular bail after being in custody for 15 days in connection with a financial fraud case. The investigation is ongoing.",
-        prosecution: "Opposes bail citing the seriousness of the economic offence and the possibility of tampering with evidence.",
-        defense: "Argues that the applicant has cooperated fully and is not a flight risk. Principle of 'Bail is the rule, Jail is the exception' cited.",
+        summary:
+          "The applicant seeks regular bail after being in custody for 15 days in connection with a financial fraud case. The investigation is ongoing.",
+        prosecution:
+          "Opposes bail citing the seriousness of the economic offence and the possibility of tampering with evidence.",
+        defense:
+          "Argues that the applicant has cooperated fully and is not a flight risk. Principle of 'Bail is the rule, Jail is the exception' cited.",
         keyEvidence: "- Bank Statements\n- Audit Report\n- Passport Seizure Receipt",
-        charges: "Application for release on bail pending trial."
-      }
+        charges: "Application for release on bail pending trial.",
+      },
     };
 
     const fallbackScenario = localScenarios[selectedLaw] || {
       caseTitle: `Judicial Inquiry: ${selectedLaw}`,
-      caseNumber: `GEN-${new Date().getFullYear()}-${Math.floor(Math.random() * 900)}`,
-      court: "Supreme Court of India (Simulation)",
-      accusedName: "Entity A",
-      victimName: "Public Interest",
-      sections: "Multiple Relevant Clauses",
-      summary: `A complex legal scenario involving ${selectedLaw}. The case explores the boundaries of statutory interpretation and constitutional validity.`,
-      prosecution: "Argues for a strict interpretation of the law to protect public interest.",
-      defense: "Argues for a liberal interpretation focused on fundamental rights.",
-      keyEvidence: "- Expert Testimony\n- Statutory Documents",
-      charges: "Administrative Review and Legal Determination."
+      caseNumber: `GEN-${new Date().getFullYear()}-${Math.floor(Math.random() * 900) + 100}`,
+      court: "District & Sessions Court (Simulation)",
+      accusedName: "Respondent Party A",
+      victimName: "Complainant / State",
+      sections: "Applicable Statutory Clauses",
+      summary: `A contested legal scenario involving ${selectedLaw}. The dispute examines statutory compliance, evidentiary admissibility under BSA 2023, and constitutional proportionality.`,
+      prosecution: "Argues for strict statutory enforcement to safeguard public interest.",
+      defense: "Argues for procedural fairness and due process protections under Article 21.",
+      keyEvidence: "- Documentary Records\n- Witness Statements",
+      charges: "Formal judicial review and statutory determination.",
     };
 
     try {
@@ -95,12 +108,11 @@ export default function Generator() {
       } else {
         setScenario(fallbackScenario);
       }
-    } catch (error) {
+    } catch {
       setScenario(fallbackScenario);
     } finally {
       setLoading(false);
-      // Save to History
-      import("@/app/lib/history").then(m => {
+      import("@/app/lib/history").then((m) => {
         m.addHistory("Scenario Generator", `Generated scenario for: ${selectedLaw}`);
       });
     }
@@ -109,143 +121,180 @@ export default function Generator() {
   return (
     <div className="space-y-6 animate-in">
       {/* Controls */}
-      <div className="bg-black/40 backdrop-blur-2xl border border-red-500/20 rounded-3xl p-8 flex flex-col sm:flex-row gap-6 shadow-[0_20px_50px_-10px_rgba(0,0,0,0.5)]">
+      <div className="glass-navy rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row gap-5 items-stretch md:items-end">
         <div className="flex-1 space-y-2">
-           <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Legal Domain</label>
-           <select
-             value={selectedLaw}
-             onChange={(e) => setSelectedLaw(e.target.value)}
-             className="w-full bg-black/60 border border-white/10 rounded-xl p-4 text-white focus:outline-none focus:border-red-500/40 transition-all font-bold appearance-none cursor-pointer"
-           >
-             <option value="">Select Indian Law Domain...</option>
-             {indianLaws.map((law) => (
-               <option key={law} value={law}>{law}</option>
-             ))}
-           </select>
-        </div>
-        <div className="flex flex-col justify-end">
-          <button
-            onClick={generateScenario}
-            disabled={loading || !selectedLaw}
-            className="px-10 py-4 bg-gradient-to-r from-red-600 to-red-800 disabled:opacity-30 text-white font-black rounded-xl transition-all shadow-[0_0_30px_rgba(242,28,28,0.2)] hover:scale-[1.02] active:scale-95 uppercase tracking-widest text-xs"
+          <label
+            htmlFor="scenario-law-select"
+            className="block text-xs font-mono uppercase tracking-widest text-[#C6A463]"
           >
-            {loading ? (
-              <span className="flex items-center gap-2">
-                <div className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                MAPPING...
-              </span>
-            ) : "⚡ Initialize Judicial Mapping"}
-          </button>
+            Select Indian Legal Domain
+          </label>
+          <select
+            id="scenario-law-select"
+            value={selectedLaw}
+            onChange={(e) => {
+              setSelectedLaw(e.target.value);
+              setValidationError("");
+            }}
+            className="w-full bg-[#08111F] border border-[#C6A463]/25 rounded-xl px-4 py-3.5 text-sm text-[#FAF8F3] focus:outline-none focus:border-[#C6A463] transition-colors cursor-pointer"
+          >
+            <option value="">Choose a statutory act or domain...</option>
+            {indianLaws.map((law) => (
+              <option key={law} value={law}>
+                {law}
+              </option>
+            ))}
+          </select>
         </div>
+
+        <button
+          type="button"
+          onClick={generateScenario}
+          disabled={loading}
+          className="px-7 py-3.5 rounded-xl bg-[#C6A463] hover:bg-[#DFC792] disabled:opacity-50 text-[#08111F] font-bold text-xs uppercase tracking-wider transition-colors inline-flex items-center justify-center gap-2 shrink-0"
+        >
+          <Sparkles className="w-4 h-4" aria-hidden="true" />
+          {loading ? "Drafting Brief..." : "Generate Case Brief"}
+        </button>
       </div>
+
+      {validationError && (
+        <ErrorState title="Selection Required" message={validationError} />
+      )}
 
       {/* Output */}
       <AnimatePresence mode="wait">
         {loading && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="bg-black/20 border border-white/5 rounded-3xl p-20 flex flex-col items-center gap-6">
-            <div className="w-16 h-16 border-4 border-red-500/10 border-t-red-500 rounded-full animate-spin shadow-[0_0_20px_rgba(242,28,28,0.1)]" />
-            <div className="text-center">
-               <p className="text-red-500 text-xs font-black tracking-[0.3em] uppercase animate-pulse">Neural_Drafting_Sequence</p>
-               <p className="text-gray-600 text-[10px] mt-2 font-mono uppercase">Local GPU Inference: Llama3-8B</p>
-            </div>
+          <motion.div key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <LoadingState
+              title="Drafting Indian Judicial Case Brief"
+              subtitle="Synthesizing factual narrative, statutory provisions, and opposing counsel submissions..."
+            />
           </motion.div>
+        )}
+
+        {!loading && !scenario && !validationError && (
+          <EmptyState
+            icon={<FileText className="w-5 h-5" aria-hidden="true" />}
+            title="Ready to Generate a Case Brief"
+            description="Choose an Indian statutory domain above to construct a structured trial scenario with court details, evidence locker, and counsel arguments."
+          />
         )}
 
         {scenario && !loading && (
           <motion.div
-            initial={{ opacity: 0, y: 30 }}
+            key="scenario"
+            initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, type: "spring", damping: 20 }}
+            transition={{ duration: 0.35 }}
+            className="space-y-6"
           >
             {scenario.error ? (
-              <div className="p-8 bg-red-500/5 border border-red-500/20 rounded-3xl text-red-400 text-center font-black tracking-widest text-xs">
-                {scenario.error}
-              </div>
+              <ErrorState message={scenario.error} onRetry={generateScenario} />
             ) : (
-              <div className="space-y-6">
+              <>
                 {/* Case Header */}
-                <div className="bg-black/60 backdrop-blur-3xl border border-red-500/15 rounded-3xl p-10 relative overflow-hidden">
-                  <div className="absolute top-0 right-0 w-64 h-64 bg-red-500/5 blur-[100px] -mr-32 -mt-32" />
-                  <div className="flex flex-wrap items-start justify-between gap-8 relative z-10">
-                    <div className="space-y-4">
-                      <div className="flex items-center gap-3">
-                         <span className="px-2 py-0.5 bg-red-600 text-white text-[9px] font-black uppercase tracking-widest rounded">JUDICIAL_SYSTEM_BNSS</span>
-                         <span className="text-[10px] text-gray-500 font-mono italic">{scenario.caseNumber}</span>
-                      </div>
-                      <h2 className="text-4xl font-black text-white tracking-tighter max-w-2xl leading-none uppercase">{scenario.caseTitle}</h2>
-                      <div className="flex items-center gap-4 text-gray-400 text-[11px] font-bold uppercase tracking-widest">
-                         <span className="flex items-center gap-1.5"><span className="text-red-500">📍</span> {scenario.court}</span>
-                      </div>
+                <div className="glass-navy rounded-3xl p-6 sm:p-8 flex flex-col lg:flex-row items-start justify-between gap-6">
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="px-2.5 py-1 rounded-full bg-[#C6A463]/15 border border-[#C6A463]/35 text-[#DFC792] text-[10px] font-mono uppercase tracking-widest">
+                        BNSS Case File
+                      </span>
+                      <span className="text-xs font-mono text-[#F7F4EC]/60">{scenario.caseNumber}</span>
                     </div>
-                    <div className="p-6 bg-black/60 border border-red-500/20 rounded-2xl flex flex-col items-center justify-center min-w-[180px]">
-                      <p className="text-[9px] text-[#ecb31c] uppercase tracking-[0.2em] font-black mb-2">Legal_Statutes</p>
-                      <p className="text-white font-mono text-xs text-center leading-relaxed">{scenario.sections}</p>
+                    <h2 className="font-serif-display text-2xl sm:text-4xl font-bold text-[#FAF8F3] leading-tight">
+                      {scenario.caseTitle}
+                    </h2>
+                    <div className="flex items-center gap-2 text-xs text-[#F7F4EC]/70">
+                      <MapPin className="w-3.5 h-3.5 text-[#C6A463]" aria-hidden="true" />
+                      <span>{scenario.court}</span>
                     </div>
+                  </div>
+
+                  <div className="w-full lg:w-64 p-4 rounded-2xl bg-[#08111F]/80 border border-[#C6A463]/25">
+                    <div className="text-[10px] font-mono uppercase tracking-widest text-[#C6A463] mb-1.5">
+                      Applicable Statutes
+                    </div>
+                    <p className="text-xs font-mono text-[#FAF8F3] leading-relaxed">
+                      {scenario.sections}
+                    </p>
                   </div>
                 </div>
 
                 {/* Main Content Grid */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                   <div className="lg:col-span-2 space-y-6">
-                      {/* Case Summary */}
-                      <div className="bg-black/40 border border-white/5 rounded-3xl p-8 relative">
-                        <div className="text-[10px] text-gray-500 font-black uppercase tracking-widest mb-6 flex items-center gap-2">
-                           <span className="w-1.5 h-1.5 rounded-full bg-red-600" /> FACTUAL_NARRATIVE
-                        </div>
-                        <p className="text-gray-200 text-base leading-8 font-medium italic opacity-90">{scenario.summary}</p>
-                      </div>
+                  <div className="lg:col-span-2 space-y-6">
+                    <div className="glass-navy rounded-2xl p-6 sm:p-7">
+                      <h3 className="text-xs font-mono uppercase tracking-widest text-[#C6A463] mb-3">
+                        Factual Narrative
+                      </h3>
+                      <p className="text-sm sm:text-base text-[#F7F4EC]/85 leading-relaxed">
+                        {scenario.summary}
+                      </p>
+                    </div>
 
-                      {/* Arguments */}
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div className="bg-emerald-500/5 border border-emerald-500/20 rounded-3xl p-8">
-                          <h3 className="text-[10px] text-emerald-400 uppercase tracking-widest font-black mb-6 flex items-center gap-2">
-                            <span className="w-1 h-3 bg-emerald-500" /> Prosecution
-                          </h3>
-                          <div className="text-slate-300 text-xs leading-7 font-medium whitespace-pre-line">{scenario.prosecution}</div>
-                        </div>
-                        <div className="bg-[#ecb31c]/5 border border-[#ecb31c]/20 rounded-3xl p-8">
-                          <h3 className="text-[10px] text-[#ecb31c] uppercase tracking-widest font-black mb-6 flex items-center gap-2">
-                            <span className="w-1 h-3 bg-[#ecb31c]" /> Defense
-                          </h3>
-                          <div className="text-gray-300 text-xs leading-7 font-medium whitespace-pre-line">{scenario.defense}</div>
-                        </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                      <div className="rounded-2xl bg-emerald-950/20 border border-emerald-500/25 p-6">
+                        <h3 className="text-xs font-mono uppercase tracking-widest text-emerald-300 mb-3">
+                          Prosecution Submissions
+                        </h3>
+                        <p className="text-xs sm:text-sm text-[#F7F4EC]/80 leading-relaxed whitespace-pre-line">
+                          {scenario.prosecution}
+                        </p>
                       </div>
-                   </div>
+                      <div className="rounded-2xl bg-[#0D192B] border border-[#C6A463]/30 p-6">
+                        <h3 className="text-xs font-mono uppercase tracking-widest text-[#DFC792] mb-3">
+                          Defense Grounds
+                        </h3>
+                        <p className="text-xs sm:text-sm text-[#F7F4EC]/80 leading-relaxed whitespace-pre-line">
+                          {scenario.defense}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
 
-                   <div className="space-y-6">
-                      {/* Parties Vertical */}
-                      <div className="bg-slate-900/40 border border-white/5 rounded-3xl p-8 space-y-6">
-                        <div>
-                          <p className="text-[9px] text-orange-400 uppercase tracking-widest font-black mb-2 opacity-60">Prime_Accused</p>
-                          <p className="text-lg font-black text-white tracking-tight leading-none">{scenario.accusedName}</p>
+                  <div className="space-y-6">
+                    <div className="glass-navy rounded-2xl p-6 space-y-4">
+                      <div>
+                        <div className="text-[10px] font-mono uppercase tracking-widest text-[#C6A463]">
+                          Accused / Respondent
                         </div>
-                        <div className="pt-6 border-t border-white/5">
-                          <p className="text-[9px] text-[#00e5ff] uppercase tracking-widest font-black mb-2 opacity-60">Complainant_Party</p>
-                          <p className="text-lg font-black text-white tracking-tight leading-none">{scenario.victimName}</p>
-                        </div>
-                        <div className="pt-6 border-t border-white/5">
-                          <p className="text-[9px] text-slate-500 uppercase tracking-widest font-black mb-2 opacity-60">Status</p>
-                          <p className="text-[10px] font-mono text-emerald-400 uppercase">Neural_Mapping_Complete</p>
+                        <div className="text-base font-semibold text-[#FAF8F3] mt-1">
+                          {scenario.accusedName}
                         </div>
                       </div>
+                      <div className="pt-4 border-t border-[#C6A463]/15">
+                        <div className="text-[10px] font-mono uppercase tracking-widest text-[#C6A463]">
+                          Complainant / State
+                        </div>
+                        <div className="text-base font-semibold text-[#FAF8F3] mt-1">
+                          {scenario.victimName}
+                        </div>
+                      </div>
+                    </div>
 
-                      {/* Evidence */}
-                      <div className="bg-slate-950/40 border border-[#00e5ff]/10 rounded-3xl p-8 overflow-hidden relative">
-                        <h3 className="text-[10px] text-[#00e5ff] uppercase tracking-[0.2em] font-black mb-6">Evidence_Locker</h3>
-                        <div className="text-slate-400 text-[11px] leading-6 font-mono whitespace-pre-line">
-                           {scenario.keyEvidence}
-                        </div>
+                    <div className="glass-navy rounded-2xl p-6">
+                      <h3 className="text-xs font-mono uppercase tracking-widest text-[#C6A463] mb-3 flex items-center gap-2">
+                        <Scale className="w-3.5 h-3.5" aria-hidden="true" />
+                        Evidence Record
+                      </h3>
+                      <div className="text-xs font-mono text-[#F7F4EC]/75 leading-relaxed whitespace-pre-line">
+                        {scenario.keyEvidence}
                       </div>
-                   </div>
+                    </div>
+                  </div>
                 </div>
 
-                {/* Formal Charges Full Width */}
-                <div className="bg-black/40 border border-red-500/10 rounded-3xl p-8">
-                  <h3 className="text-[10px] text-gray-500 uppercase tracking-widest font-black mb-4">Drafted_Charges</h3>
-                  <p className="text-gray-200 text-xs font-mono border-l-2 border-red-600 pl-6 py-2 leading-relaxed">{scenario.charges}</p>
+                {/* Charges */}
+                <div className="glass-navy rounded-2xl p-6">
+                  <h3 className="text-xs font-mono uppercase tracking-widest text-[#C6A463] mb-2">
+                    Framed Charges
+                  </h3>
+                  <p className="text-xs sm:text-sm font-mono text-[#F7F4EC]/85 border-l-2 border-[#C6A463] pl-4 py-1">
+                    {scenario.charges}
+                  </p>
                 </div>
-              </div>
+              </>
             )}
           </motion.div>
         )}

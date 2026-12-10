@@ -1,28 +1,45 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Playfair_Display, Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const cormorant = Playfair_Display({
+  variable: "--font-serif",
   subsets: ["latin"],
+  display: "swap",
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const jakarta = Inter({
+  variable: "--font-sans",
   subsets: ["latin"],
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-mono",
+  subsets: ["latin"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://legal-ai-advisor-phi.vercel.app"),
-  title: "Nyaya AI | Advanced Virtual Legal Courtroom & AI Advocate",
-  description: "Nyaya AI is an advanced Indian legal simulation platform. Train your advocacy skills, debate with AI lawyers, experience a virtual supreme court, and query an infinite legal library built on fast neural networks.",
-  keywords: ["Nyaya AI", "Virtual Courtroom", "Indian Legal AI", "AI Lawyer Simulator", "Law Student Training", "Supreme Court Simulation", "Legal Tech India"],
+  title: "Nyaya AI | Judicial Intelligence System for Indian Law",
+  description:
+    "Nyaya AI is an Indian judicial intelligence and legal training platform supporting BNS, BNSS, and BSA 2023 mapping, bail drafting, statutory research, and simulated courtroom advocacy.",
+  keywords: [
+    "Nyaya AI",
+    "Judicial Intelligence System",
+    "Indian Legal AI",
+    "BNS BNSS BSA 2023",
+    "Virtual Courtroom Simulation",
+    "Legal Education India",
+  ],
   openGraph: {
-    title: "Nyaya AI | The Virtual Courtroom",
-    description: "Train your law skills against the lightning-fast Nyaya AI engine.",
+    title: "Nyaya AI | Reimagining the Future of Justice Through Artificial Intelligence",
+    description:
+      "Statutory mapping, case-grounded legal reasoning, bail application drafting, and virtual courtroom advocacy for Indian law.",
     url: "https://legal-ai-advisor-phi.vercel.app",
     siteName: "Nyaya AI",
-    images: [{ url: "/sara-human.jpg", width: 800, height: 600 }],
+    images: [{ url: "/supreme%20court.jpg", width: 1200, height: 630 }],
     type: "website",
   },
   verification: {
@@ -37,10 +54,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
+    <html
+      lang="en"
+      className={`${cormorant.variable} ${jakarta.variable} ${jetbrainsMono.variable} scroll-smooth`}
+    >
+      <body className="font-sans antialiased bg-[#08111F] text-[#F7F4EC] selection:bg-[#C6A463]/30 selection:text-[#FAF8F3]">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[200] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[#C6A463] focus:text-[#08111F] focus:font-semibold focus:shadow-lg"
+        >
+          Skip to main content
+        </a>
         {children}
       </body>
     </html>
