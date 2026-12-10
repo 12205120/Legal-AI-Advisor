@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nyaya AI - System Diagrams Viewer</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+    <style>
+        :root {
+            --primary: #f21c1c;
+            --bg: #0a0a0a;
+            --text: #ffffff;
+            --card-bg: #1a1a1a;
+        }
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 40px;
+            line-height: 1.6;
+        }
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+        header {
+            text-align: center;
+            margin-bottom: 60px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 20px;
+        }
+        h1 {
+            color: var(--primary);
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+        .controls {
+            position: sticky;
+            top: 20px;
+            z-index: 100;
+            display: flex;
+            justify-content: flex-end;
+            margin-bottom: 20px;
+        }
+        button {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            box-shadow: 0 4px 15px rgba(242, 28, 28, 0.3);
+            transition: transform 0.2s;
+        }
+        button:hover {
+            transform: translateY(-2px);
+            background: #d61818;
+        }
+        .diagram-section {
+            background: var(--card-bg);
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 40px;
+            border: 1px solid #333;
+            page-break-inside: avoid;
+        }
+        h2 {
+            border-left: 4px solid var(--primary);
+            padding-left: 15px;
+            margin-top: 0;
+            color: #ecb31c;
+        }
+        .mermaid {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-top: 20px;
+        }
+        @media print {
+            body { background: white; color: black; padding: 0; }
+            .controls { display: none; }
+            .diagram-section { border: none; padding: 0; margin-bottom: 60px; }
+            .mermaid { border: 1px solid #eee; }
+            h2 { color: black; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="controls">
+            <button onclick="window.print()">Download as PDF / Print</button>
+        </div>
+
+        <header>
+            <h1>Nyaya AI - System Architecture</h1>
+            <p>Comprehensive technical diagrams for the Legal-AI-Advisor platform.</p>
+        </header>
+
+        <div class="diagram-section">
+            <h2>Fig 1. Level 0 Data Flow Diagram</h2>
+            <div class="mermaid">
+                graph LR
+                    U[User: Advocate/Judge/Student]
+                    S((Nyaya AI System))
+                    EXT[External Services: Twilio/SendGrid]
+                    DB[(Local Legal Vault)]
+
+                    U -- "Legal Queries / Case Data" --> S
+                    S -- "AI Legal Advice / Reports" --> U
+                    S -- "OTP / Notification Requests" --> EXT
+                    EXT -- "OTP Codes" --> U
+                    S -- "Vector Search / Retrieval" --> DB
+                    DB -- "Legal Context" --> S
+            </div>
+        </div>
+
+        <div class="diagram-section">
+            <h2>Fig 2. Level 1 Data Flow Diagram</h2>
+            <div class="mermaid">
+                graph TD
+                    U[User]
+                    
+                    subgraph Processes
+                        P1[1.0 User Authentication]
+                        P2[2.0 Legal Research & RAG]
+                        P3[3.0 Virtual Courtroom]
+                        P4[4.0 Law Mapping & Bail]
+                        P5[5.0 Profile Management]
+                    end
+
+                    U -- "Credentials" --> P1
+                    P1 -- "Auth Status" --> U
+                    
+                    U -- "Legal Topic" --> P2
+                    P2 -- "Statutes & Precedents" --> U
+                    
+                    U -- "Case Scenario" --> P3
+                    P3 -- "AI Argument / Simulation" --> U
+                    
+                    U -- "IPC Section" --> P4
+                    P4 -- "BNS Equivalent" --> U
+                    
+                    U -- "Profile Edits" --> P5
+                    P5 -- "Updated Info" --> U
+            </div>
+        </div>
+
+        <div class="diagram-section">
+            <h2>Fig 3. Level 2 Data Flow Diagram</h2>
+            <div class="mermaid">
+                graph TD
+                    U[User]
+                    Q[Query Processor]
+                    VE[Vector Engine]
+                    KV[(Knowledge Vault)]
+                    LLM[Ollama Llama 3]
+                    RF[Response Formatter]
+
+                    U -- "Input Question" --> Q
+                    Q -- "Semantic Query" --> VE
+                    VE -- "Search Index" --> KV
+                    KV -- "Relevant Chunks" --> VE
+                    VE -- "Augmented Context" --> LLM
+                    LLM -- "Generated Answer" --> RF
+                    RF -- "Structured JSON/Markdown" --> U
+            </div>
+        </div>
+
+        <div class="diagram-section">
+            <h2>Fig 4. Level 3 Data Flow Diagram</h2>
+            <div class="mermaid">
+                graph TD
+                    U[User]
+                    WS[WebSocket Manager]
+                    SE[Scenario Engine]
+                    SL[AI Sara Logic]
+                    AV[Avatar Engine: Wav2Lip/TTS]
+                    TEMP[Temp Media Store]
+
+                    U -- "Join Session" --> WS
+                    WS -- "Load Context" --> SE
+                    SE -- "Case Facts" --> SL
+                    SL -- "Argument Text" --> AV
+                    AV -- "Audio/Video Stream" --> TEMP
+                    TEMP -- "Media Data URI" --> WS
+                    WS -- "Synchronized Payload" --> U
+            </div>
+        </div>
+
+        <div class="diagram-section">
+            <h2>Fig 5. Entity Relationship Diagram</h2>
+            <div class="mermaid">
+                erDiagram
+                    USER ||--o{ OTP : "requests"
+                    USER ||--o{ SESSION : "starts"
+                    SESSION ||--|| REPORT : "generates"
+                    KNOWLEDGE_VAULT ||--o{ KNOWLEDGE_CHUNK : "contains"
+                    
+                    USER {
+                        string email PK
+                        string password
+                        string first_name
+                        string last_name
+                        string role
+                        string college
+                        string registration_no
+                        string govt_id
+                        string judicial_id
+                        boolean verified
+                        datetime created_at
+                    }
+
+                    OTP {
+                        string email PK
+                        string hash
+                        int expiry
+                        int attempts
+                    }
+
+                    SESSION {
+                        int id PK
+                        string user_email FK
+                        string type
+                        string scenario
+                        datetime started_at
+                    }
+
+                    KNOWLEDGE_CHUNK {
+                        int id PK
+                        string content
+                        string source_file
+                        vector embedding
+                    }
+            </div>
+        </div>
+
+        <div class="diagram-section">
+            <h2>Fig 6. Sequence Diagram</h2>
+            <div class="mermaid">
+                sequenceDiagram
+                    participant U as User (Frontend)
+                    participant B as Node Auth API
+                    participant P as Python AI Engine
+                    participant V as Knowledge Vault
+                    participant L as LLM (Ollama)
+
+                    U->>B: Login/Auth Request
+                    B-->>U: Auth Token
+                    U->>P: POST /library_search (Query)
+                    P->>V: vault.query(Query)
+                    V-->>P: Top K Legal Chunks
+                    P->>L: Generate(Context + Query)
+                    L-->>P: Structured Legal Answer
+                    P-->>U: JSON Response (Title, Provisions, Cases)
+            </div>
+        </div>
+
+        <div class="diagram-section">
+            <h2>Fig 7. Class Diagram</h2>
+            <div class="mermaid">
+                classDiagram
+                    class UserManager {
+                        +register(userData)
+                        +login(email, password)
+                        +verifyOTP(email, otp)
+                    }
+                    
+                    class KnowledgeVault {
+                        +metadata: list
+                        +index: FAISS
+                        +query(text): string
+                        +add_pdf(path)
+                        +reload()
+                    }
+                    
+                    class NeuralRotator {
+                        +ollama_url: string
+                        +generate(prompt, use_vault)
+                    }
+                    
+                    class ConnectionManager {
+                        +active_connections: dict
+                        +connect(room, websocket)
+                        +broadcast(room, message)
+                    }
+                    
+                    class OTPManager {
+                        +store: dict
+                        +send_and_store(email, phone)
+                        +verify(email, otp)
+                    }
+
+                    NeuralRotator --> KnowledgeVault : "retrieves context"
+                    OTPManager ..> UserManager : "supports auth"
+                    ConnectionManager ..> NeuralRotator : "triggers AI Sara"
+            </div>
+        </div>
+
+        <div class="diagram-section">
+            <h2>Fig 8. Flowchart of the System</h2>
+            <div class="mermaid">
+                flowchart TD
+                    Start([User Entry]) --> Auth{Authenticated?}
+                    Auth -- No --> Register[Registration / OTP Verify]
+                    Register --> Auth
+                    Auth -- Yes --> Dashboard[Select Module]
+                    
+                    Dashboard --> M1[Legal Mapper]
+                    Dashboard --> M2[Bail Assistant]
+                    Dashboard --> M3[Virtual Courtroom]
+                    Dashboard --> M4[Legal Library]
+                    
+                    M1 --> Input1[Enter IPC Section] --> Out1[BNS Equivalent]
+                    M2 --> Input2[Enter Case Facts] --> Out2[Bail Draft]
+                    M3 --> Input3[Start Debate] --> Out3[AI sara Arguments]
+                    M4 --> Input4[Search Topic] --> Out4[Legal Research Report]
+                    
+                    Out1 & Out2 & Out3 & Out4 --> Export([Download PDF/Report])
+                    Export --> End([End Session])
+            </div>
+        </div>
+
+        <div class="diagram-section">
+            <h2>Fig 9. Architecture of the UI</h2>
+            <div class="mermaid">
+                graph TD
+                    App[Root Layout] --> Nav[Navbar / Sidebar]
+                    App --> AuthG[Auth Guard]
+                    AuthG --> Dash[Dashboard]
+                    
+                    Dash --> Modules[Module Switcher]
+                    
+                    subgraph Module Components
+                        Modules --> Mapper[MapperModule.tsx]
+                        Modules --> Bail[BailModule.tsx]
+                        Modules --> Trainer[TrainerModule.tsx]
+                        Modules --> Profile[ProfileModule.tsx]
+                    end
+                    
+                    Mapper --> Card[LibraryCard.tsx]
+                    Trainer --> Chat[ChatInterface.tsx]
+                    Chat --> Sara[SaraAvatar.tsx]
+            </div>
+        </div>
+    </div>
+
+    <script>
+        mermaid.initialize({ startOnLoad: true, theme: 'default' });
+    </script>
+</body>
+</html>
