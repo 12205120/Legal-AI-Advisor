@@ -1,16 +1,17 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { Hand } from "lucide-react";
 import { useGesture } from "./GestureContext";
+
+const emptySubscribe = () => () => {};
 
 export default function GestureToggle() {
   const { isActive, setGestureActive, gesture } = useGesture();
   const [showInfo, setShowInfo] = useState(false);
-  const [isMounted, setIsMounted] = useState(false);
-  useEffect(() => { setIsMounted(true); }, []);
+  const isMounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
 
   if (!isMounted) return null;
-
 
   const handleToggle = () => {
     if (!isActive) {
@@ -22,115 +23,49 @@ export default function GestureToggle() {
 
   return (
     <>
-      {/* ── Floating Toggle Button ───────────────────────────────────────── */}
       <motion.button
+        type="button"
         onClick={handleToggle}
-        whileHover={{ scale: 1.06 }}
-        whileTap={{ scale: 0.94 }}
-        className="fixed bottom-6 left-6 z-[9997] flex items-center gap-2.5 select-none"
+        whileHover={{ scale: 1.03 }}
+        whileTap={{ scale: 0.97 }}
+        aria-pressed={isActive}
+        aria-label={isActive ? "Disable gesture navigation" : "Enable gesture navigation"}
+        className="fixed bottom-5 left-5 z-[9997] flex items-center gap-2.5 select-none rounded-xl px-4 py-2.5 backdrop-blur-xl transition-all border text-xs font-medium shadow-lg"
         style={{
-          background: isActive
-            ? "linear-gradient(135deg, rgba(242,28,28,0.15), rgba(0,0,0,0.4))"
-            : "rgba(0,0,0,0.7)",
-          border: isActive ? "1.5px solid rgba(242,28,28,0.6)" : "1.5px solid rgba(255,255,255,0.15)",
-          borderRadius: 14,
-          padding: "10px 18px",
-          boxShadow: isActive
-            ? "0 0 24px rgba(242,28,28,0.35), inset 0 0 10px rgba(242,28,28,0.08)"
-            : "0 4px 20px rgba(0,0,0,0.5)",
-          backdropFilter: "blur(16px)",
-          cursor: "pointer",
-          color: isActive ? "#ecb31c" : "rgba(255,255,255,0.6)",
-          fontSize: 12,
-          fontWeight: 700,
-          letterSpacing: "0.12em",
-          fontFamily: "monospace",
-          transition: "all 0.3s",
+          background: isActive ? "rgba(19, 35, 59, 0.92)" : "rgba(8, 17, 31, 0.85)",
+          borderColor: isActive ? "rgba(198, 164, 99, 0.7)" : "rgba(198, 164, 99, 0.25)",
+          color: isActive ? "#DFC792" : "rgba(247, 244, 236, 0.72)",
         }}
       >
-        {/* Status dot */}
         <span
-          style={{
-            width: 8,
-            height: 8,
-            borderRadius: "50%",
-            background: isActive ? "#ecb31c" : "rgba(255,255,255,0.25)",
-            boxShadow: isActive ? "0 0 8px #ecb31c" : "none",
-            display: "inline-block",
-            flexShrink: 0,
-          }}
-          className={isActive ? "animate-pulse" : ""}
+          className={`w-2 h-2 rounded-full ${
+            isActive ? "bg-emerald-400 animate-pulse" : "bg-[#F7F4EC]/30"
+          }`}
         />
-        <span style={{ fontSize: 16 }}>👋</span>
-        <span>{isActive ? "GESTURE ON" : "GESTURE MODE"}</span>
-
-        {/* Active gesture indicator */}
+        <Hand className="w-4 h-4 text-[#C6A463]" aria-hidden="true" />
+        <span>{isActive ? "Gesture On" : "Gesture Mode"}</span>
         {isActive && gesture !== "NONE" && (
-          <span
-            style={{
-              background: "rgba(242,28,28,0.15)",
-              border: "1px solid rgba(242,28,28,0.3)",
-              borderRadius: 6,
-              padding: "1px 6px",
-              fontSize: 9,
-              color: "#ecb31c",
-            }}
-          >
+          <span className="px-1.5 py-0.5 rounded bg-[#C6A463]/20 border border-[#C6A463]/35 text-[10px] font-mono text-[#DFC792]">
             {gesture}
           </span>
         )}
       </motion.button>
 
-      {/* ── Tutorial Toast ───────────────────────────────────────────────── */}
       <AnimatePresence>
         {showInfo && (
           <motion.div
-            initial={{ opacity: 0, x: -20 }}
+            initial={{ opacity: 0, x: -16 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            className="fixed bottom-24 left-6 z-[9997] pointer-events-none"
-            style={{
-              background: "rgba(0,0,0,0.92)",
-              border: "1px solid rgba(242,28,28,0.3)",
-              borderRadius: 14,
-              padding: "14px 18px",
-              maxWidth: 280,
-              boxShadow: "0 0 30px rgba(242,28,28,0.15)",
-            }}
+            exit={{ opacity: 0, x: -16 }}
+            className="fixed bottom-20 left-5 z-[9997] pointer-events-none rounded-2xl border border-[#C6A463]/35 bg-[#08111F]/95 p-4 max-w-xs shadow-2xl"
           >
-            <div
-              style={{
-                color: "#ecb31c",
-                fontWeight: 800,
-                fontSize: 11,
-                letterSpacing: "0.15em",
-                marginBottom: 10,
-                fontFamily: "monospace",
-              }}
-            >
-              ✋ GESTURE CONTROLS ACTIVE
+            <div className="text-[#C6A463] font-mono font-semibold text-[11px] uppercase tracking-wider mb-2.5">
+              Gesture Controls Active
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              {[
-                { icon: "👆", label: "Point", desc: "Move cursor" },
-                { icon: "🤏", label: "Pinch & hold", desc: "Click element" },
-                { icon: "✋", label: "Open palm", desc: "Pause / no action" },
-              ].map((item) => (
-                <div
-                  key={item.label}
-                  style={{ display: "flex", alignItems: "center", gap: 8 }}
-                >
-                  <span style={{ fontSize: 16 }}>{item.icon}</span>
-                  <div>
-                    <span style={{ color: "#fff", fontSize: 11, fontWeight: 700 }}>
-                      {item.label}
-                    </span>
-                    <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 10, marginLeft: 6 }}>
-                      {item.desc}
-                    </span>
-                  </div>
-                </div>
-              ))}
+            <div className="space-y-1.5 text-xs text-[#F7F4EC]/80">
+              <div><strong className="text-[#FAF8F3]">Point:</strong> Move cursor</div>
+              <div><strong className="text-[#FAF8F3]">Pinch &amp; hold:</strong> Click element</div>
+              <div><strong className="text-[#FAF8F3]">Open palm:</strong> Pause cursor</div>
             </div>
           </motion.div>
         )}

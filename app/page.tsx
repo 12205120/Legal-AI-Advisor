@@ -7,62 +7,95 @@ import TrainerModule from "./modules/trainer/TrainerModule";
 import Mapper from "./modules/trainer/submodules/Mapper";
 import Bail from "./modules/trainer/submodules/Bail";
 import ProfileModule from "./modules/profile/ProfileModule";
-import AnimatedLoginIntro from "./components/ui/AnimatedLoginIntro";
+import LandingPage, { WorkspaceTab, TrainerSubTab } from "./components/landing/LandingPage";
 
 export default function Home() {
-  const [activeTab, setActiveTab] = useState("trainer");
-  const [showIntro, setShowIntro] = useState(true);
+  const [view, setView] = useState<"landing" | "workspace">("landing");
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("trainer");
+  const [trainerInitialSub, setTrainerInitialSub] = useState<TrainerSubTab | undefined>(undefined);
 
   useEffect(() => {
-    const hasSession = localStorage.getItem("nyaya_user");
-    if (hasSession) {
-      setShowIntro(false);
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const mode = params.get("mode");
+    const tab = params.get("tab") as WorkspaceTab | null;
+    const sub = params.get("sub") as TrainerSubTab | null;
+
+    if (mode === "court") {
+      const id = requestAnimationFrame(() => {
+        setActiveTab("trainer");
+        setTrainerInitialSub("court");
+        setView("workspace");
+      });
+      return () => cancelAnimationFrame(id);
+    } else if (tab && ["trainer", "mapper", "bail", "profile"].includes(tab)) {
+      const id = requestAnimationFrame(() => {
+        setActiveTab(tab);
+        if (sub && ["generator", "logic", "library", "assessment", "court"].includes(sub)) {
+          setTrainerInitialSub(sub);
+        }
+        setView("workspace");
+      });
+      return () => cancelAnimationFrame(id);
     }
   }, []);
 
+  const handleOpenWorkspace = (tab: WorkspaceTab, trainerSub?: TrainerSubTab) => {
+    setActiveTab(tab);
+    setTrainerInitialSub(trainerSub);
+    setView("workspace");
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  if (view === "landing") {
+    return <LandingPage onOpenWorkspace={handleOpenWorkspace} />;
+  }
+
   return (
-    <>
-      {showIntro && <AnimatedLoginIntro onComplete={() => setShowIntro(false)} />}
-      <FuturisticLayout activeTab={activeTab} setActiveTab={setActiveTab}>
+    <FuturisticLayout
+      activeTab={activeTab}
+      setActiveTab={(tab) => setActiveTab(tab as WorkspaceTab)}
+      onReturnHome={() => setView("landing")}
+    >
       <motion.div
         key={activeTab}
-        initial={{ opacity: 0, scale: 0.96 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.8 }}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
         className="w-full h-full"
       >
         {activeTab === "trainer" && (
-          <>
-            <div className="mb-14 relative">
-              <div className="absolute -left-8 top-0 bottom-0 w-1 bg-[#f21c1c]/40 rounded-full" />
-              <h1 className="text-5xl md:text-6xl font-black text-white tracking-tighter leading-none mb-4 uppercase">
-                JUDICIAL <span className="text-[#f21c1c]">INTELLIGENCE</span>
-              </h1>
-              <div className="flex items-center gap-4 text-[10px] tracking-[0.3em] font-black text-slate-500 uppercase mb-6">
-                <span>Protocol: AI_SARA_v2</span>
-                <span className="w-1 h-1 rounded-full bg-slate-700" />
-                <span>Security: High</span>
-                <span className="w-1 h-1 rounded-full bg-slate-700" />
-                <span>Node: {activeTab.toUpperCase()}</span>
+          <div className="space-y-8">
+            <div className="border-b border-[#C6A463]/20 pb-6">
+              <div className="text-[11px] font-mono uppercase tracking-[0.22em] text-[#C6A463] mb-2">
+                Judicial Chambers · Training &amp; Research Workbench
               </div>
-              <p className="text-slate-400 max-w-2xl leading-relaxed text-lg font-medium">
-                The world's most advanced legal operating system. 
-                Full-spectrum case analysis, court simulation, and cross-statute mapping 
-                powered by local Neural Compute.
+              <h1 className="font-serif-display text-3xl sm:text-4xl lg:text-5xl font-bold text-[#FAF8F3] tracking-tight">
+                Trainer &amp; Simulation Suite
+              </h1>
+              <p className="text-sm sm:text-base text-[#F7F4EC]/70 max-w-2xl mt-2 leading-relaxed">
+                Generate grounded case scenarios, analyze statutory issues, query the FAISS Knowledge
+                Vault, test doctrinal recall across 21 Indian acts, and argue before the Virtual Bench.
               </p>
             </div>
-            <Suspense fallback={<div className="text-red-500/50 animate-pulse text-xs tracking-widest uppercase">Loading Module...</div>}>
-              <TrainerModule />
+            <Suspense
+              fallback={
+                <div className="text-[#C6A463] animate-pulse text-xs tracking-widest uppercase py-8">
+                  Loading Judicial Module...
+                </div>
+              }
+            >
+              <TrainerModule key={trainerInitialSub || "default"} initialSubmodule={trainerInitialSub} />
             </Suspense>
-          </>
+          </div>
         )}
-        
+
         {activeTab === "mapper" && <Mapper />}
         {activeTab === "bail" && <Bail />}
         {activeTab === "profile" && <ProfileModule />}
-        
       </motion.div>
     </FuturisticLayout>
-    </>
   );
 }

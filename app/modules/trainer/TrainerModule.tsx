@@ -1,6 +1,7 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
+import { BookOpen, Brain, FileText, GraduationCap, Scale } from "lucide-react";
 import { useGesture } from "../../components/ui/GestureContext";
 import Solve from "./submodules/Solve";
 import Generator from "./submodules/Generator";
@@ -8,24 +9,34 @@ import Library from "./submodules/Library";
 import Assessment from "./submodules/Assessment";
 import Virtual from "./submodules/Virtual";
 
-export default function TrainerModule() {
+type SubmoduleId = "generator" | "logic" | "library" | "assessment" | "court";
+
+const TABS: { id: SubmoduleId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: "generator", label: "Scenario Generator", icon: FileText },
+  { id: "logic", label: "Logic Solver", icon: Brain },
+  { id: "library", label: "Library AI", icon: BookOpen },
+  { id: "assessment", label: "Assessment", icon: GraduationCap },
+  { id: "court", label: "Virtual Court Bench", icon: Scale },
+];
+
+export default function TrainerModule({
+  initialSubmodule,
+}: {
+  initialSubmodule?: SubmoduleId;
+}) {
   const searchParams = useSearchParams();
   const mode = searchParams.get("mode");
-  const [active, setActive] = useState(mode === "court" ? "court" : "generator");
+  const sub = searchParams.get("sub") as SubmoduleId | null;
+  const resolvedInitial: SubmoduleId =
+    initialSubmodule ||
+    (mode === "court" ? "court" : sub && TABS.some((t) => t.id === sub) ? sub : "generator");
+
+  const [active, setActive] = useState<SubmoduleId>(resolvedInitial);
   const { cursorX, cursorY, isPinching, isActive } = useGesture();
 
-  const tabs = [
-    { id: "generator", label: "📄 Scenario Generator" },
-    { id: "logic", label: "🧠 Logic Solver" },
-    { id: "library", label: "📚 Library AI" },
-    { id: "assessment", label: "📝 Assessment" },
-    { id: "court", label: "⚖ Virtual Court Bench" },
-  ];
-
-  // Gesture-based hover detection for tabs
-  const getHoveredTab = () => {
-    if (!isActive) return null;
-    for (const tab of tabs) {
+  const getHoveredTab = useCallback(() => {
+    if (!isActive || typeof document === "undefined") return null;
+    for (const tab of TABS) {
       const el = document.getElementById(`trainer-tab-${tab.id}`);
       if (!el) continue;
       const rect = el.getBoundingClientRect();
@@ -39,49 +50,53 @@ export default function TrainerModule() {
       }
     }
     return null;
-  };
+  }, [isActive, cursorX, cursorY]);
 
   const hoveredTab = isActive ? getHoveredTab() : null;
 
-  // Pinch to switch tab
   useEffect(() => {
     if (!isActive || !isPinching) return;
     const hovered = getHoveredTab();
     if (hovered && hovered !== active) {
-      setActive(hovered);
+      const id = requestAnimationFrame(() => setActive(hovered));
+      return () => cancelAnimationFrame(id);
     }
-  }, [isPinching, isActive, cursorX, cursorY]);
+  }, [isPinching, isActive, active, getHoveredTab]);
 
   return (
     <div className="space-y-6">
       {/* Top Tabs */}
-      <div className="flex gap-3 flex-wrap">
-        {tabs.map((tab) => {
+      <div
+        role="tablist"
+        aria-label="Trainer Workbenches"
+        className="flex gap-2.5 flex-wrap"
+      >
+        {TABS.map((tab) => {
+          const Icon = tab.icon;
           const isHovered = hoveredTab === tab.id;
           const isActiveTab = active === tab.id;
 
           return (
             <button
+              type="button"
+              role="tab"
+              aria-selected={isActiveTab}
               id={`trainer-tab-${tab.id}`}
               data-gesture-id={`trainer-tab-${tab.id}`}
               key={tab.id}
               onClick={() => setActive(tab.id)}
-              className={`px-5 py-2.5 rounded-xl border transition-all duration-300 relative ${
+              className={`px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-medium transition-all flex items-center gap-2 relative ${
                 isActiveTab
-                  ? "bg-red-600/20 border-red-500 shadow-lg shadow-red-500/20 text-red-500 font-bold"
+                  ? "bg-[#C6A463] border-[#C6A463] text-[#08111F] font-semibold shadow-md shadow-[#C6A463]/15"
                   : isHovered
-                  ? "bg-red-600/10 border-red-500/50 text-red-400 scale-105"
-                  : "bg-white/5 border-white/10 hover:bg-white/10 text-white/70"
+                  ? "bg-[#13233B] border-[#C6A463]/50 text-[#FAF8F3]"
+                  : "bg-[#0D192B]/70 border-[#C6A463]/20 hover:border-[#C6A463]/45 text-[#F7F4EC]/75 hover:text-[#FAF8F3]"
               }`}
-              style={
-                isHovered
-                  ? { boxShadow: "0 0 18px rgba(242,28,28,0.25)" }
-                  : undefined
-              }
             >
-              {tab.label}
+              <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{tab.label}</span>
               {isHovered && !isActiveTab && (
-                <span className="absolute -top-2 -right-1 text-[8px] bg-[#ecb31c] text-black font-bold px-1.5 py-0.5 rounded-full tracking-wider">
+                <span className="ml-1 text-[9px] bg-[#C6A463] text-[#08111F] font-bold px-1.5 py-0.5 rounded-full">
                   PINCH
                 </span>
               )}
@@ -91,7 +106,7 @@ export default function TrainerModule() {
       </div>
 
       {/* Content */}
-      <div className="mt-8">
+      <div className="mt-6" role="tabpanel">
         {active === "generator" && <Generator />}
         {active === "logic" && <Solve />}
         {active === "library" && <Library />}

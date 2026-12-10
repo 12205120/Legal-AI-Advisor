@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
+import { CheckCircle2, GraduationCap, XCircle, Zap } from "lucide-react";
 import { getBackendUrl } from "@/app/lib/legal_service";
+import { EmptyState, ErrorState, LoadingState } from "@/app/components/ui/StateDisplay";
 
 interface QuestionData {
   question: string;
@@ -13,18 +15,19 @@ interface QuestionData {
 export default function Assessment() {
   const [law, setLaw] = useState("");
   const [difficulty, setDifficulty] = useState("");
-  
   const [loading, setLoading] = useState(false);
   const [questionData, setQuestionData] = useState<QuestionData | null>(null);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [isCorrect, setIsCorrect] = useState<boolean | null>(null);
+  const [validationError, setValidationError] = useState("");
 
   const generateQuestion = async () => {
     if (!law || !difficulty) {
-      alert("Please select both a law and difficulty level.");
+      setValidationError("Please select both a legal domain and a difficulty level.");
       return;
     }
-    
+
+    setValidationError("");
     setLoading(true);
     setQuestionData(null);
     setSelectedOption(null);
@@ -33,27 +36,42 @@ export default function Assessment() {
     const localQuestions: Record<string, QuestionData[]> = {
       "IPC-BNS": [
         {
-          question: "Under the Bharatiya Nyaya Sanhita (BNS), what is the maximum punishment for 'Theft' in a dwelling house?",
-          options: ["3 years imprisonment", "5 years imprisonment", "7 years imprisonment", "10 years imprisonment"],
+          question:
+            "Under the Bharatiya Nyaya Sanhita (BNS), what is the maximum punishment for 'Theft' in a dwelling house?",
+          options: [
+            "3 years imprisonment",
+            "5 years imprisonment",
+            "7 years imprisonment",
+            "10 years imprisonment",
+          ],
           correctAnswer: "7 years imprisonment",
-          explanation: "BNS Section 305 specifies that whoever commits theft in any building, tent or vessel used as a human dwelling shall be punished with imprisonment up to 7 years and fine."
-        }
+          explanation:
+            "BNS Section 305 specifies that whoever commits theft in any building, tent or vessel used as a human dwelling shall be punished with imprisonment up to 7 years and fine.",
+        },
       ],
       "CrPC-BNSS": [
         {
-          question: "Which section of the BNSS deals with the power of the Court to release an accused on bail in non-bailable offences?",
+          question:
+            "Which section of the BNSS deals with the power of the Court to release an accused on bail in non-bailable offences?",
           options: ["Section 437", "Section 480", "Section 482", "Section 484"],
           correctAnswer: "Section 480",
-          explanation: "Section 480 of the Bharatiya Nagarik Suraksha Sanhita (BNSS) provides the provisions for when bail may be taken in case of non-bailable offences."
-        }
-      ]
+          explanation:
+            "Section 480 of the Bharatiya Nagarik Suraksha Sanhita (BNSS) provides the provisions for when bail may be taken in case of non-bailable offences.",
+        },
+      ],
     };
 
     const defaultQuestion: QuestionData = {
-      question: `Regarding ${law}, what is a primary requirement for establishing criminal liability?`,
-      options: ["Actus Reus only", "Mens Rea only", "Both Actus Reus and Mens Rea", "Neither"],
+      question: `Regarding ${law}, what is a foundational requirement for establishing criminal liability?`,
+      options: [
+        "Actus Reus only",
+        "Mens Rea only",
+        "Both Actus Reus and Mens Rea",
+        "Neither",
+      ],
       correctAnswer: "Both Actus Reus and Mens Rea",
-      explanation: "A fundamental principle of criminal law (including BNS) is 'actus non facit reum nisi mens sit rea' - the act does not make a person guilty unless the mind is also guilty."
+      explanation:
+        "A foundational maxim of Indian criminal jurisprudence is 'actus non facit reum nisi mens sit rea' — an act does not establish guilt unless accompanied by a guilty state of mind, unless expressly excluded by statute.",
     };
 
     const fallbackQuestion = (localQuestions[law] && localQuestions[law][0]) || defaultQuestion;
@@ -62,7 +80,7 @@ export default function Assessment() {
       const res = await fetch(`${getBackendUrl()}/generate_assessment`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ law: law, difficulty: difficulty }),
+        body: JSON.stringify({ law, difficulty }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -70,44 +88,53 @@ export default function Assessment() {
       } else {
         setQuestionData(fallbackQuestion);
       }
-    } catch (error) {
+    } catch {
       setQuestionData(fallbackQuestion);
     } finally {
       setLoading(false);
-      // Save to History
-      import("@/app/lib/history").then(m => {
+      import("@/app/lib/history").then((m) => {
         m.addHistory("Assessment", `Completed ${difficulty} assessment on ${law}`);
       });
     }
   };
 
   const handleOptionSelect = (option: string) => {
-    if (selectedOption || !questionData) return; // Prevent multiple selections
-    
+    if (selectedOption || !questionData) return;
     setSelectedOption(option);
     setIsCorrect(option === questionData.correctAnswer);
   };
 
   return (
-    <div className="bg-black/40 backdrop-blur-2xl border border-cyan-500/30 rounded-3xl p-8 shadow-[0_0_40px_rgba(6,182,212,0.15)] transition-all duration-500">
-
-      <div className="flex items-center justify-between mb-8 pb-4 border-b border-white/10">
-        <h2 className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 via-blue-500 to-purple-500 tracking-widest uppercase">
-          Neural Assessment Interface
-        </h2>
-        <div className="flex gap-2">
-          <div className="w-2 h-2 rounded-full bg-cyan-500 animate-pulse" />
-          <div className="w-2 h-2 rounded-full bg-purple-500 animate-pulse delay-75" />
-          <div className="w-2 h-2 rounded-full bg-blue-500 animate-pulse delay-150" />
+    <div className="glass-navy rounded-3xl p-6 sm:p-8 space-y-8 animate-in">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#C6A463]/15 pb-5">
+        <div>
+          <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#C6A463]">
+            21 Indian Legal Acts · Doctrinal Testing
+          </div>
+          <h2 className="font-serif-display text-2xl sm:text-3xl font-bold text-[#FAF8F3] mt-1">
+            Judicial Assessment Interface
+          </h2>
         </div>
+        <span className="px-3 py-1 rounded-full bg-[#08111F] border border-[#C6A463]/25 text-[11px] font-mono text-[#DFC792]">
+          MCQ &amp; Reasoning
+        </span>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-        <div className="relative group">
-          <div className="absolute -inset-0.5 bg-gradient-to-r from-cyan-500 to-blue-500 rounded-xl blur opacity-20 group-hover:opacity-40 transition duration-500"></div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="space-y-2">
+          <label
+            htmlFor="assessment-law-select"
+            className="block text-xs font-mono uppercase tracking-wider text-[#C6A463]"
+          >
+            Legal Domain (21 Acts)
+          </label>
           <select
-            onChange={(e) => setLaw(e.target.value)}
-            className="relative w-full p-4 bg-gray-900/80 border border-cyan-500/20 rounded-xl text-white focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 appearance-none transition-all"
+            id="assessment-law-select"
+            onChange={(e) => {
+              setLaw(e.target.value);
+              setValidationError("");
+            }}
+            className="w-full p-3.5 bg-[#08111F] border border-[#C6A463]/25 rounded-xl text-sm text-[#FAF8F3] focus:outline-none focus:border-[#C6A463]"
             value={law}
           >
             <option value="" disabled>Select Legal Domain</option>
@@ -135,11 +162,20 @@ export default function Assessment() {
           </select>
         </div>
 
-        <div className="relative group">
-          <div className="absolute -inset-0.5 bg-gradient-to-r from-purple-500 to-pink-500 rounded-xl blur opacity-20 group-hover:opacity-40 transition duration-500"></div>
+        <div className="space-y-2">
+          <label
+            htmlFor="assessment-difficulty-select"
+            className="block text-xs font-mono uppercase tracking-wider text-[#C6A463]"
+          >
+            Difficulty Tier
+          </label>
           <select
-            onChange={(e) => setDifficulty(e.target.value)}
-            className="relative w-full p-4 bg-gray-900/80 border border-purple-500/20 rounded-xl text-white focus:outline-none focus:border-purple-400 focus:ring-1 focus:ring-purple-400 appearance-none transition-all"
+            id="assessment-difficulty-select"
+            onChange={(e) => {
+              setDifficulty(e.target.value);
+              setValidationError("");
+            }}
+            className="w-full p-3.5 bg-[#08111F] border border-[#C6A463]/25 rounded-xl text-sm text-[#FAF8F3] focus:outline-none focus:border-[#C6A463]"
             value={difficulty}
           >
             <option value="" disabled>Select Difficulty</option>
@@ -150,127 +186,112 @@ export default function Assessment() {
         </div>
       </div>
 
+      {validationError && <ErrorState title="Selection Needed" message={validationError} />}
+
       <button
+        type="button"
         onClick={generateQuestion}
         disabled={loading}
-        className="w-full relative group overflow-hidden rounded-xl p-[1px]"
+        className="w-full py-4 px-6 rounded-xl bg-[#C6A463] hover:bg-[#DFC792] disabled:opacity-50 text-[#08111F] font-bold text-xs uppercase tracking-wider transition-colors inline-flex items-center justify-center gap-2"
       >
-        <span className="absolute inset-0 bg-gradient-to-r from-cyan-500 via-blue-500 to-purple-500 opacity-70 group-hover:opacity-100 transition-opacity duration-300"></span>
-        <div className="relative bg-black px-8 py-4 rounded-xl transition-all duration-300 group-hover:bg-opacity-0">
-          <span className="text-white font-semibold tracking-wider flex items-center justify-center gap-3">
-            {loading ? (
-              <>
-                <div className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-                Synthesizing Scenario...
-              </>
-            ) : (
-              <>
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                </svg>
-                Commence Assessment
-              </>
-            )}
-          </span>
-        </div>
+        <Zap className="w-4 h-4" aria-hidden="true" />
+        {loading ? "Synthesizing Question..." : "Commence Assessment"}
       </button>
 
-      {/* Results Area */}
-      {questionData && (
-        <div className="mt-10 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
-          
+      {loading && (
+        <LoadingState
+          title="Preparing Doctrinal Question"
+          subtitle={`Generating ${difficulty || "calibrated"} question for ${law || "selected law"}...`}
+        />
+      )}
+
+      {!loading && !questionData && !validationError && (
+        <EmptyState
+          icon={<GraduationCap className="w-5 h-5" aria-hidden="true" />}
+          title="Select a Statute and Difficulty"
+          description="Practice practical legal questions across 21 Indian acts and review statutory explanations after each answer."
+        />
+      )}
+
+      {questionData && !loading && (
+        <div className="space-y-6 pt-2">
           {questionData.error ? (
-            <div className="p-4 bg-red-500/10 border border-red-500/30 rounded-xl text-red-400 text-center">
-              {questionData.error}
-            </div>
+            <ErrorState message={questionData.error} onRetry={generateQuestion} />
           ) : (
             <>
-              {/* Question */}
-              <div className="p-6 bg-blue-950/20 border border-blue-500/20 rounded-2xl relative overflow-hidden">
-                <div className="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-cyan-400 to-blue-600"></div>
-                <h3 className="text-xl font-medium text-white/90 leading-relaxed pl-4">
+              <div className="p-6 bg-[#08111F] border-l-4 border-[#C6A463] rounded-r-2xl">
+                <h3 className="text-lg sm:text-xl font-medium text-[#FAF8F3] leading-relaxed">
                   {questionData.question}
                 </h3>
               </div>
 
-              {/* Options */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {questionData.options.map((option, index) => {
                   const isSelected = selectedOption === option;
                   const isCorrectAnswer = option === questionData.correctAnswer;
-                  
-                  let optionStateClasses = "bg-white/5 border-white/10 hover:bg-white/10 hover:border-cyan-500/50 cursor-pointer";
-                  
+
+                  let optionClasses =
+                    "bg-[#08111F]/80 border-[#C6A463]/20 hover:border-[#C6A463] text-[#F7F4EC] cursor-pointer";
+
                   if (selectedOption) {
                     if (isCorrectAnswer) {
-                      optionStateClasses = "bg-green-500/20 border-green-500/50 text-green-300 shadow-[0_0_15px_rgba(34,197,94,0.2)]";
+                      optionClasses =
+                        "bg-emerald-950/35 border-emerald-400/60 text-emerald-200";
                     } else if (isSelected) {
-                      optionStateClasses = "bg-red-500/20 border-red-500/50 text-red-300 shadow-[0_0_15px_rgba(239,68,68,0.2)]";
+                      optionClasses = "bg-rose-950/35 border-rose-400/60 text-rose-200";
                     } else {
-                      optionStateClasses = "bg-black/40 border-white/5 opacity-50 cursor-not-allowed";
+                      optionClasses = "bg-[#08111F]/40 border-white/5 text-[#F7F4EC]/40 cursor-not-allowed";
                     }
                   }
 
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={index}
                       onClick={() => handleOptionSelect(option)}
-                      className={`relative p-5 rounded-xl border transition-all duration-300 group ${optionStateClasses}`}
+                      disabled={Boolean(selectedOption)}
+                      className={`p-4 sm:p-5 rounded-xl border text-left transition-all flex items-start gap-3.5 ${optionClasses}`}
                     >
-                      <div className="flex items-start gap-4">
-                        <div className={`flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center font-mono text-sm border ${
-                          selectedOption 
-                            ? isCorrectAnswer 
-                              ? 'bg-green-500/20 border-green-500/50 text-green-400'
-                              : isSelected
-                                ? 'bg-red-500/20 border-red-500/50 text-red-400'
-                                : 'bg-black/50 border-white/10 text-white/30'
-                            : 'bg-black/50 border-white/20 text-cyan-400 group-hover:border-cyan-500/50 group-hover:bg-cyan-500/10'
-                        }`}>
-                          {String.fromCharCode(65 + index)}
-                        </div>
-                        <span className="text-sm md:text-base pt-1">{option}</span>
-                      </div>
-                    </div>
+                      <span className="w-7 h-7 rounded-lg bg-[#0D192B] border border-[#C6A463]/30 flex items-center justify-center font-mono text-xs text-[#DFC792] shrink-0">
+                        {String.fromCharCode(65 + index)}
+                      </span>
+                      <span className="text-sm leading-relaxed pt-0.5">{option}</span>
+                    </button>
                   );
                 })}
               </div>
 
-              {/* Feedback & Explanation */}
               {selectedOption && (
-                <div className={`mt-8 p-6 rounded-2xl border animate-in slide-in-from-bottom-4 duration-500 ${
-                  isCorrect 
-                    ? "bg-green-950/20 border-green-500/30" 
-                    : "bg-red-950/20 border-red-500/30"
-                }`}>
-                  <div className="flex items-center gap-3 mb-4">
+                <div
+                  className={`p-6 rounded-2xl border space-y-3 ${
+                    isCorrect
+                      ? "bg-emerald-950/25 border-emerald-400/35"
+                      : "bg-rose-950/25 border-rose-400/35"
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
                     {isCorrect ? (
                       <>
-                        <div className="p-2 bg-green-500/20 rounded-full text-green-400">
-                          <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                          </svg>
-                        </div>
-                        <h4 className="text-xl font-bold text-green-400 tracking-wide">JUDGMENT CORRECT</h4>
+                        <CheckCircle2 className="w-6 h-6 text-emerald-400" aria-hidden="true" />
+                        <h4 className="font-serif-display text-xl font-bold text-emerald-300">
+                          Judgment Correct
+                        </h4>
                       </>
                     ) : (
                       <>
-                        <div className="p-2 bg-red-500/20 rounded-full text-red-400">
-                          <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                          </svg>
-                        </div>
-                        <h4 className="text-xl font-bold text-red-400 tracking-wide">OBJECTION OVERRULED - INCORRECT</h4>
+                        <XCircle className="w-6 h-6 text-rose-400" aria-hidden="true" />
+                        <h4 className="font-serif-display text-xl font-bold text-rose-300">
+                          Objection Overruled — Incorrect
+                        </h4>
                       </>
                     )}
                   </div>
-                  
-                  <div className="pl-11">
-                    <div className="text-sm text-white/50 mb-2 uppercase tracking-wider font-semibold">Legal Reasoning</div>
-                    <p className="text-white/80 leading-relaxed">
-                      {questionData.explanation}
-                    </p>
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-[#C6A463]">
+                    Legal Reasoning
                   </div>
+                  <p className="text-sm text-[#F7F4EC]/85 leading-relaxed">
+                    {questionData.explanation}
+                  </p>
                 </div>
               )}
             </>

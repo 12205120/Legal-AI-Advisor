@@ -2,105 +2,110 @@
 
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
+import { Brain, Mic, MicOff, Sparkles } from "lucide-react";
 import { getBackendUrl } from "@/app/lib/legal_service";
+import { EmptyState, ErrorState, LoadingState } from "@/app/components/ui/StateDisplay";
 
-/* =========================
-   Typing Animation Component
-========================= */
 function TypingText({ text }: { text: string }) {
   const [displayed, setDisplayed] = useState("");
 
   useEffect(() => {
     let i = 0;
-    setDisplayed("");
-
     const interval = setInterval(() => {
       setDisplayed(text.slice(0, i));
-      i++;
-      if (i > text.length) clearInterval(interval);
-    }, 18);
-
+      i += 3;
+      if (i > text.length) {
+        setDisplayed(text);
+        clearInterval(interval);
+      }
+    }, 15);
     return () => clearInterval(interval);
   }, [text]);
 
-  return <div>{displayed}</div>;
+  return <div className="whitespace-pre-line">{displayed}</div>;
 }
 
-/* =========================
-   Main Logic Solver
-========================= */
+interface SpeechRecognitionInstance {
+  lang: string;
+  start: () => void;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+}
+
 export default function LogicSolver() {
   const [input, setInput] = useState("");
   const [response, setResponse] = useState("");
+  const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
-  /* =========================
-     AI Simulation
-  ========================= */
   const handleSolve = async () => {
-    if (!input) return;
+    if (!input.trim()) {
+      setErrorMsg("Enter case facts or a legal issue before running analysis.");
+      return;
+    }
+    setErrorMsg("");
+    setLoading(true);
+    setResponse("");
 
-    setResponse("Analyzing case...");
-    
-    // Local Analysis Logic (Offline-First)
     const localAnalyze = (text: string) => {
       const lower = text.toLowerCase();
       if (lower.includes("theft") || lower.includes("stole")) {
-        return "BNS Section 303: Analysis suggests potential Theft. Penalty includes imprisonment up to 3 years. Ensure witness testimony confirms the intention to take property dishonestly.";
+        return "BNS Section 303: Analysis suggests potential Theft. Penalty includes imprisonment up to 3 years. Ensure witness testimony confirms dishonest intention to take movable property without consent.";
       }
       if (lower.includes("murder") || lower.includes("kill")) {
-        return "BNS Section 103: Murder. Requires establishing Mens Rea (intention). Analysis suggests high-risk scenario. Check for exceptions under BNS Section 103(2).";
+        return "BNS Section 103: Murder. Requires establishing Mens Rea (intention) and Actus Reus. Examine exceptions to culpable homicide not amounting to murder under BNS Section 101.";
       }
       if (lower.includes("bail")) {
-        return "BNSS Section 480: Provisions for bail in non-bailable offences. Focus on showing the accused is not a flight risk and will cooperate with the investigation.";
+        return "BNSS Section 480 / 482: Provisions governing regular and anticipatory bail. Focus on demonstrating cooperation with investigation, absence of flight risk, and Section 479 undertrial thresholds if applicable.";
       }
-      return "Judicial Engine Analysis: Based on the input, we are mapping the facts to the Bharatiya Nyaya Sanhita (BNS). Recommendation: Verify procedural compliance under BNSS Chapter XII regarding information to police and their powers to investigate.";
+      return "Statutory Reasoning Summary: Map the factual timeline to Bharatiya Nyaya Sanhita (BNS) 2023 ingredients, verify procedural compliance under BNSS Chapter XII, and confirm electronic record certification under BSA Section 63.";
     };
 
     try {
-      // Still try the API if available, but fallback gracefully to local logic without "Offline" labels
       const res = await fetch(`${getBackendUrl()}/logic_solver`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ scenario: input }),
       });
-      
+
       if (res.ok) {
         const data = await res.json();
         setResponse(data.analysis || localAnalyze(input));
       } else {
         setResponse(localAnalyze(input));
       }
-    } catch (error) {
+    } catch {
       setResponse(localAnalyze(input));
+    } finally {
+      setLoading(false);
+      import("@/app/lib/history").then((m) => {
+        m.addHistory("Logic Solver", `Solved logic for: ${input.slice(0, 30)}...`);
+      });
     }
-
-    // Save to History
-    import("@/app/lib/history").then(m => {
-      m.addHistory("Logic Solver", `Solved logic for: ${input.slice(0, 30)}...`);
-    });
   };
 
-  /* =========================
-     Voice Recognition
-  ========================= */
   const startListening = () => {
-    const SpeechRecognition =
-      (window as any).SpeechRecognition ||
-      (window as any).webkitSpeechRecognition;
+    const win = window as unknown as {
+      SpeechRecognition?: new () => SpeechRecognitionInstance;
+      webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+    };
+    const SpeechRecognitionCtor = win.SpeechRecognition || win.webkitSpeechRecognition;
 
-    if (!SpeechRecognition) {
-      alert("Speech Recognition not supported in this browser.");
+    if (!SpeechRecognitionCtor) {
+      setErrorMsg("Speech recognition is not supported in this browser. Please type your facts directly.");
       return;
     }
 
-    const recognition = new SpeechRecognition();
+    const recognition = new SpeechRecognitionCtor();
     recognition.lang = "en-IN";
     recognition.start();
     setListening(true);
+    setErrorMsg("");
 
-    recognition.onresult = (event: any) => {
-      setInput(event.results[0][0].transcript);
+    recognition.onresult = (event) => {
+      const transcript = event.results[0]?.[0]?.transcript || "";
+      setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
       setListening(false);
     };
 
@@ -111,124 +116,127 @@ export default function LogicSolver() {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 40 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.8 }}
-      className="grid grid-cols-3 gap-8"
+      transition={{ duration: 0.35 }}
+      className="grid grid-cols-1 lg:grid-cols-3 gap-6"
     >
-      {/* =========================
-         LEFT PANEL – INPUT
-      ========================= */}
-      <motion.div
-        whileHover={{ scale: 1.01 }}
-        transition={{ type: "spring", stiffness: 200 }}
-        className="col-span-2 relative bg-black/40 backdrop-blur-3xl border border-red-500/20 rounded-3xl p-10 shadow-[0_40px_100px_-20px_rgba(0,0,0,0.6)]"
-      >
-        <div className="flex items-center justify-between mb-8">
-          <h2 className="text-3xl font-black text-white tracking-tighter uppercase">
-            JUDICIAL <span className="text-red-500">LOGIC_ENGINE</span>
-          </h2>
-          <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-red-500/10 border border-red-500/20">
-            <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-            <span className="text-[10px] text-red-500 font-black tracking-widest uppercase">BNSS_Vault_Linked</span>
+      {/* Left Panel */}
+      <div className="lg:col-span-2 glass-navy rounded-3xl p-6 sm:p-8 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#C6A463]/15 pb-4">
+          <div>
+            <h2 className="font-serif-display text-2xl sm:text-3xl font-bold text-[#FAF8F3]">
+              Statutory Logic Solver
+            </h2>
+            <p className="text-xs text-[#F7F4EC]/60 mt-1">
+              Analyze case facts against BNS 2023, BNSS procedures, and indexed precedents.
+            </p>
           </div>
+          <span className="px-3 py-1 rounded-full bg-[#C6A463]/10 border border-[#C6A463]/30 text-[11px] font-mono text-[#DFC792]">
+            FAISS Vault Linked
+          </span>
         </div>
 
-        <div className="relative">
+        <div className="space-y-2">
+          <label htmlFor="logic-solver-input" className="sr-only">
+            Case Facts or Legal Scenario
+          </label>
           <textarea
-            placeholder="Input case facts, criminal history, or sequence of events for deep judicial mapping using BNS/BNSS..."
+            id="logic-solver-input"
+            placeholder="Describe the sequence of events, charges, or procedural issue to map under BNS / BNSS..."
             value={input}
-            onChange={(e) => setInput(e.target.value)}
-            className="w-full h-56 bg-black/60 border border-white/10 rounded-2xl p-6 text-gray-100 placeholder:text-gray-600 focus:outline-none focus:border-red-500/40 transition-all font-medium leading-relaxed"
+            onChange={(e) => {
+              setInput(e.target.value);
+              setErrorMsg("");
+            }}
+            className="w-full h-48 bg-[#08111F] border border-[#C6A463]/25 rounded-2xl p-5 text-sm text-[#FAF8F3] placeholder:text-[#F7F4EC]/35 focus:outline-none focus:border-[#C6A463] leading-relaxed"
           />
-          <div className="absolute bottom-4 right-4 flex items-center gap-2">
-             <span className="text-[9px] text-slate-500 font-mono uppercase tracking-widest">Local Engine: Active</span>
-          </div>
         </div>
 
-        <div className="flex gap-4 mt-8">
+        {errorMsg && <ErrorState title="Input Note" message={errorMsg} />}
+
+        <div className="flex flex-col sm:flex-row gap-3">
           <button
+            type="button"
             onClick={startListening}
-            className={`flex items-center gap-2 px-6 py-3 rounded-xl border transition-all duration-300 ${
-              listening 
-                ? "bg-red-600/20 border-red-500/40 text-red-400" 
-                : "bg-white/5 border-white/10 text-gray-400 hover:bg-white/10"
+            className={`inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border text-xs font-semibold uppercase tracking-wider transition-colors ${
+              listening
+                ? "bg-[#C6A463]/20 border-[#C6A463] text-[#DFC792]"
+                : "bg-[#08111F] border-[#C6A463]/25 text-[#F7F4EC]/80 hover:border-[#C6A463]/50"
             }`}
           >
-            <span className="text-lg">{listening ? "●" : "🎙"}</span>
-            <span className="text-xs font-black tracking-widest uppercase">{listening ? "Listening..." : "Dictate"}</span>
+            {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4 text-[#C6A463]" />}
+            <span>{listening ? "Listening (en-IN)..." : "Voice Dictate"}</span>
           </button>
 
           <button
+            type="button"
             onClick={handleSolve}
-            className="flex-1 py-3 bg-gradient-to-r from-red-600 to-red-800 text-white rounded-xl font-black tracking-widest uppercase shadow-[0_0_30px_rgba(242,28,28,0.2)] hover:scale-[1.01] transition-all"
+            disabled={loading}
+            className="flex-1 py-3 px-6 rounded-xl bg-[#C6A463] hover:bg-[#DFC792] disabled:opacity-50 text-[#08111F] text-xs font-bold uppercase tracking-wider transition-colors inline-flex items-center justify-center gap-2"
           >
-            Execute Judicial Logic Solve
+            <Sparkles className="w-4 h-4" aria-hidden="true" />
+            {loading ? "Analyzing Facts..." : "Run Judicial Analysis"}
           </button>
         </div>
 
-        {/* AI RESPONSE */}
-        {response && (
+        {loading && (
+          <LoadingState
+            title="Evaluating Statutory Elements"
+            subtitle="Cross-referencing BNS/IPC provisions and FAISS legal chunks..."
+          />
+        )}
+
+        {!loading && !response && !errorMsg && (
+          <EmptyState
+            icon={<Brain className="w-5 h-5" aria-hidden="true" />}
+            title="Awaiting Case Facts"
+            description="Enter or dictate a factual scenario above to receive structured issue identification, BNS/IPC mapping, and procedural guidance."
+          />
+        )}
+
+        {response && !loading && (
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="mt-10 p-8 bg-black/60 border border-red-500/20 rounded-2xl text-gray-200 shadow-inner relative overflow-hidden"
+            className="p-6 rounded-2xl bg-[#08111F] border border-[#C6A463]/30 space-y-3"
           >
-            <div className="absolute top-0 right-0 p-3 opacity-20">
-              <span className="text-[10px] font-mono tracking-widest uppercase text-red-500">Judicial_Verdict_Prediction</span>
+            <div className="text-[11px] font-mono uppercase tracking-widest text-[#C6A463]">
+              Legal Reasoning Output
             </div>
-            <div className="prose prose-invert max-w-none text-sm leading-8 font-medium">
+            <div className="text-sm text-[#F7F4EC]/90 leading-relaxed">
               <TypingText text={response} />
             </div>
           </motion.div>
         )}
-      </motion.div>
+      </div>
 
-      {/* =========================
-         RIGHT PANEL – FACTS
-      ========================= */}
-      <motion.div
-        whileHover={{ scale: 1.01 }}
-        transition={{ type: "spring", stiffness: 200 }}
-        className="bg-black/60 backdrop-blur-3xl border border-white/5 rounded-3xl p-10 h-full"
-      >
-        <h2 className="text-xl font-black text-white mb-8 tracking-tight flex items-center gap-3">
-          <span className="w-1.5 h-6 bg-red-600 rounded-full" />
-          JUDICIAL_BRAIN_SARA
-        </h2>
+      {/* Right Panel */}
+      <aside className="glass-navy rounded-3xl p-6 sm:p-7 space-y-5 h-fit">
+        <h3 className="font-serif-display text-2xl font-bold text-[#FAF8F3] border-b border-[#C6A463]/15 pb-3">
+          Analysis Framework
+        </h3>
 
-        <div className="space-y-6">
-          <div className="p-4 rounded-xl border border-white/5 bg-white/2">
-            <h4 className="text-[10px] font-black text-[#ecb31c] uppercase tracking-[0.2em] mb-3">Statute_Focus</h4>
-            <p className="text-xs text-gray-400 leading-relaxed">
-              Analyzing Bharatiya Nyaya Sanhita (BNS) & IPC 1860 concurrently.
-            </p>
+        <div className="p-4 rounded-2xl bg-[#08111F]/70 border border-[#C6A463]/15 space-y-1.5">
+          <div className="text-[11px] font-mono uppercase tracking-wider text-[#C6A463]">
+            Concurrent Code Focus
           </div>
-
-          <div className="p-4 rounded-xl border border-white/5 bg-white/2">
-            <h4 className="text-[10px] font-black text-[#ecb31c] uppercase tracking-[0.2em] mb-3">BNSS_Directives</h4>
-            <ul className="space-y-3 text-[11px] text-gray-300 font-medium">
-              <li className="flex items-start gap-2">
-                <span className="text-red-500">›</span>
-                Identify the specific Section of BNS in your uploaded PDFs.
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-red-500">›</span>
-                Verify witness credibility using BNSS procedure.
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-red-500">›</span>
-                Target procedural lapses for immediate bail relief.
-              </li>
-            </ul>
-          </div>
-
-          <div className="mt-8 pt-8 border-t border-white/5">
-             <div className="text-[10px] text-gray-600 font-bold uppercase tracking-widest mb-1">Compute Mode</div>
-             <div className="text-xs text-red-500 font-mono">100% LOCAL_JUDICIAL_STATION</div>
-          </div>
+          <p className="text-xs text-[#F7F4EC]/75 leading-relaxed">
+            Maps legacy IPC 1860 &amp; CrPC 1973 principles alongside BNS, BNSS, and BSA 2023.
+          </p>
         </div>
-      </motion.div>
+
+        <div className="p-4 rounded-2xl bg-[#08111F]/70 border border-[#C6A463]/15 space-y-2.5">
+          <div className="text-[11px] font-mono uppercase tracking-wider text-[#C6A463]">
+            Verification Checklist
+          </div>
+          <ul className="space-y-2 text-xs text-[#F7F4EC]/75">
+            <li>• Identify substantive BNS/IPC ingredients and exceptions.</li>
+            <li>• Check electronic record certificates under BSA Section 63.</li>
+            <li>• Assess BNSS arrest notice and bail grounds (Sections 479–482).</li>
+          </ul>
+        </div>
+      </aside>
     </motion.div>
   );
 }

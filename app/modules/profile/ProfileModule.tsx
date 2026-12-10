@@ -1,5 +1,8 @@
+"use client";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { Clock, GraduationCap, Lock, LogOut, Scale, ShieldCheck, User } from "lucide-react";
+import { EmptyState, ErrorState } from "@/app/components/ui/StateDisplay";
 
 const lawColleges = [
   "National Law School of India University (NLSIU), Bengaluru",
@@ -14,6 +17,27 @@ const lawColleges = [
   "Gujarat National Law University (GNLU), Gandhinagar",
 ];
 
+interface HistoryItem {
+  type: string;
+  action: string;
+  time: string;
+}
+
+interface UsageStatItem {
+  name: string;
+  progress: number;
+  count: number;
+}
+
+interface StoredUser {
+  email?: string;
+  firstName?: string;
+  first_name?: string;
+  lastName?: string;
+  last_name?: string;
+  role?: string;
+}
+
 export default function ProfileModule() {
   const [activeRole, setActiveRole] = useState<string | null>(null);
   const [studentType, setStudentType] = useState<"LAW_STUDENT" | "NORMAL_USER" | null>(null);
@@ -22,6 +46,8 @@ export default function ProfileModule() {
   const [isOtpStep, setIsOtpStep] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [showAllHistory, setShowAllHistory] = useState(false);
 
   const [formData, setFormData] = useState({
     firstName: "",
@@ -32,33 +58,32 @@ export default function ProfileModule() {
     college: "",
     registrationNo: "",
     govtId: "",
-    judicialId: ""
+    judicialId: "",
   });
-  const [userProfile, setUserProfile] = useState<any>(null);
-
-  const [userHistory, setUserHistory] = useState<any[]>([]);
-  const [usageStats, setUsageStats] = useState<any[]>([]);
+  const [userProfile, setUserProfile] = useState<StoredUser | null>(null);
+  const [userHistory, setUserHistory] = useState<HistoryItem[]>([]);
+  const [usageStats, setUsageStats] = useState<UsageStatItem[]>([]);
 
   useEffect(() => {
     const savedUser = localStorage.getItem("nyaya_user");
     if (savedUser) {
       try {
-        const user = JSON.parse(savedUser);
+        const user: StoredUser = JSON.parse(savedUser);
         setUserProfile(user);
-        setFormData(prev => ({ 
-          ...prev, 
-          firstName: user.firstName || user.first_name || "", 
-          email: user.email || "" 
+        setFormData((prev) => ({
+          ...prev,
+          firstName: user.firstName || user.first_name || "",
+          lastName: user.lastName || user.last_name || "",
+          email: user.email || "",
         }));
         setActiveRole(user.role || "STUDENT");
         setIsAuthenticated(true);
-      } catch (e) {
+      } catch {
         console.error("Failed to parse user session");
       }
     }
 
-    // Fetch history and stats
-    import("@/app/lib/history").then(m => {
+    import("@/app/lib/history").then((m) => {
       setUserHistory(m.getHistory());
       setUsageStats(m.getUsageStats());
     });
@@ -66,66 +91,63 @@ export default function ProfileModule() {
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
+    setAuthError("");
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+    setAuthError("");
     try {
-      // Direct Implementation: Use Vercel Serverless Functions (/api/auth)
-      // This ensures 24/7 automation without a local server.
       const authUrl = "/api/auth";
 
       if (isLogin) {
-        // Now calling Node.js instead of Python
         const loginRes = await fetch(`${authUrl}/login`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: formData.email, password: formData.password })
+          body: JSON.stringify({ email: formData.email, password: formData.password }),
         });
         const loginData = await loginRes.json();
         if (loginData.status === "success") {
           setUserProfile(loginData.user);
-          setFormData(prev => ({
+          setFormData((prev) => ({
             ...prev,
             firstName: loginData.user.first_name || "",
-            lastName: loginData.user.last_name || ""
+            lastName: loginData.user.last_name || "",
           }));
         } else {
-          alert(loginData.error || "Invalid Login credentials.");
+          setAuthError(loginData.error || "Invalid login credentials.");
           setIsLoading(false);
           return;
         }
       } else {
-        // Now calling Node.js instead of Python
         const regRes = await fetch(`${authUrl}/register`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ 
-            email: formData.email, 
-            password: formData.password, 
+          body: JSON.stringify({
+            email: formData.email,
+            password: formData.password,
             first_name: formData.firstName,
             last_name: formData.lastName,
             role: activeRole,
             college: formData.college,
             registration_no: formData.registrationNo,
             govt_id: formData.govtId,
-            judicial_id: formData.judicialId
-          })
+            judicial_id: formData.judicialId,
+          }),
         });
         const regData = await regRes.json();
         if (regData.status !== "success") {
-          alert(regData.error || "Registration failed.");
+          setAuthError(regData.error || "Registration failed.");
           setIsLoading(false);
           return;
         }
       }
 
-      // Both flows send an OTP via the new Node.js server
       const otpRes = await fetch(`${authUrl}/send-otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: formData.email })
+        body: JSON.stringify({ email: formData.email }),
       });
 
       if (otpRes.ok) {
@@ -133,14 +155,13 @@ export default function ProfileModule() {
         if (otpData.status === "success") {
           setIsOtpStep(true);
         } else {
-          alert(otpData.message || "Failed to send OTP.");
+          setAuthError(otpData.message || "Failed to dispatch verification OTP.");
         }
       } else {
-        alert("Authentication server error.");
+        setAuthError("Authentication server returned an error while sending OTP.");
       }
-    } catch (err) {
-      console.error(err);
-      alert("Error reaching authentication server.");
+    } catch {
+      setAuthError("Unable to reach authentication service. Please try again.");
     } finally {
       setIsLoading(false);
     }
@@ -149,344 +170,550 @@ export default function ProfileModule() {
   const handleOtpVerify = async (e: React.FormEvent, manualOtp?: string) => {
     e.preventDefault();
     setIsLoading(true);
+    setAuthError("");
     const otpToVerify = manualOtp || formData.otp;
     try {
       const authUrl = "/api/auth";
       const res = await fetch(`${authUrl}/verify-otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: formData.email, otp: otpToVerify })
+        body: JSON.stringify({ email: formData.email, otp: otpToVerify }),
       });
       const data = await res.json();
       if (data.status === "success") {
         setIsOtpStep(false);
         setIsAuthenticated(true);
-        // Save to localStorage
-        const userData = { 
-          email: formData.email, 
-          firstName: formData.firstName || userProfile?.first_name || "", 
-          role: activeRole, 
-          ...userProfile 
+        const userData = {
+          email: formData.email,
+          firstName: formData.firstName || userProfile?.first_name || "",
+          lastName: formData.lastName || userProfile?.last_name || "",
+          role: activeRole || userProfile?.role || "STUDENT",
+          ...userProfile,
         };
         localStorage.setItem("nyaya_user", JSON.stringify(userData));
       } else {
-        alert(data.error || "Invalid Verification Code!");
+        setAuthError(data.error || "Invalid verification code.");
       }
-    } catch (err) {
-      console.error(err);
-      alert("Verification server reachable but failed.");
+    } catch {
+      setAuthError("Verification failed. Please request a fresh OTP.");
     } finally {
       setIsLoading(false);
     }
   };
 
-  // Dashboard View post-login
+  // Authenticated Dashboard View
   if (isAuthenticated) {
+    const totalActions = usageStats.reduce((acc, s) => acc + s.count, 0);
     const stats = [
-      { label: "Total Usage", value: usageStats.reduce((acc, s) => acc + s.count, 0).toString(), unit: "Actions", icon: "🕒", color: "from-red-600/20 to-black/40" },
-      { label: "History Log", value: userHistory.length.toString(), unit: "Entries", icon: "📚", color: "from-yellow-600/20 to-black/40" },
-      { label: "Cases Solved", value: (usageStats.find(s => s.name === "Logic Solver")?.count || 0).toString(), unit: "Cases", icon: "⚖️", color: "from-red-700/20 to-black/40" },
-      { label: "Assessments", value: (usageStats.find(s => s.name === "Assessment")?.count || 0).toString(), unit: "Passed", icon: "🤖", color: "from-yellow-500/20 to-black/40" },
+      { label: "Total Usage", value: totalActions.toString(), unit: "Actions" },
+      { label: "History Entries", value: userHistory.length.toString(), unit: "Recorded" },
+      {
+        label: "Logic Analyses",
+        value: (usageStats.find((s) => s.name === "Logic Solver")?.count || 0).toString(),
+        unit: "Sessions",
+      },
+      {
+        label: "Assessments",
+        value: (usageStats.find((s) => s.name === "Assessment")?.count || 0).toString(),
+        unit: "Completed",
+      },
     ];
 
-    const modules = usageStats.length > 0 ? usageStats : [
-      { name: "Logic Solver", progress: 0, color: "bg-red-600" },
-      { name: "Scenario Generator", progress: 0, color: "bg-yellow-600" },
-      { name: "Assessment", progress: 0, color: "bg-red-500" },
-      { name: "Library", progress: 0, color: "bg-orange-500" },
-    ];
+    const modules =
+      usageStats.length > 0
+        ? usageStats
+        : [
+            { name: "Logic Solver", progress: 0, count: 0 },
+            { name: "Scenario Generator", progress: 0, count: 0 },
+            { name: "Assessment", progress: 0, count: 0 },
+            { name: "Library", progress: 0, count: 0 },
+          ];
 
-    const historyLog = userHistory.length > 0 ? userHistory : [
-      { action: "No history found. Start exploring to see logs here.", time: "Just now", type: "System" },
-    ];
+    const visibleHistory = showAllHistory ? userHistory : userHistory.slice(0, 6);
 
     return (
-      <div className="min-h-screen w-full bg-black text-white p-4 md:p-10 relative overflow-hidden">
-        {/* Background Accents */}
-        <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-red-600/10 rounded-full blur-[120px] -z-10" />
-        <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-yellow-600/10 rounded-full blur-[120px] -z-10" />
-
-        <div className="max-w-7xl mx-auto space-y-10">
-          {/* Header Section */}
-          <div className="flex flex-col md:flex-row items-center justify-between gap-6 bg-[#121212]/80 backdrop-blur-xl border border-red-600/20 p-8 rounded-3xl">
-            <div className="flex items-center gap-6">
-              <div className="w-24 h-24 rounded-2xl bg-gradient-to-br from-red-600 to-black flex items-center justify-center text-4xl font-bold shadow-xl shadow-red-500/20 border border-yellow-500/30">
-                {formData.firstName?.[0] || formData.email[0].toUpperCase()}
+      <div className="space-y-8 animate-in">
+        {/* Profile Banner */}
+        <div className="glass-navy rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div className="flex items-center gap-5">
+            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-[#08111F] border border-[#C6A463]/50 flex items-center justify-center font-serif-display text-3xl font-bold text-[#DFC792]">
+              {(formData.firstName?.[0] || formData.email?.[0] || "N").toUpperCase()}
+            </div>
+            <div>
+              <div className="text-[11px] font-mono uppercase tracking-widest text-[#C6A463]">
+                Verified Chambers Identity
               </div>
-              <div className="text-left">
-                <h1 className="text-4xl font-google font-bold text-white mb-2">Welcome back, {formData.firstName}!</h1>
-                <div className="flex items-center gap-3">
-                  <span className="px-3 py-1 bg-red-600/20 border border-red-600/30 rounded-full text-red-500 text-xs font-semibold uppercase tracking-wider">
-                    {activeRole}
-                  </span>
-                  <span className="text-gray-400 text-sm">{formData.email}</span>
-                </div>
+              <h1 className="font-serif-display text-3xl sm:text-4xl font-bold text-[#FAF8F3] mt-0.5">
+                {formData.firstName ? `Welcome, ${formData.firstName}` : "Chambers Profile"}
+              </h1>
+              <div className="flex flex-wrap items-center gap-2.5 mt-2">
+                <span className="px-3 py-0.5 rounded-full bg-[#C6A463]/15 border border-[#C6A463]/35 text-[#DFC792] text-[11px] font-mono uppercase">
+                  {activeRole || "MEMBER"}
+                </span>
+                <span className="text-xs text-[#F7F4EC]/65">{formData.email}</span>
               </div>
             </div>
-            <button 
-              onClick={() => { 
-                setIsAuthenticated(false); 
-                setIsOtpStep(false);
-                setFormData({firstName: "", lastName: "", email: "", password: "", otp: "", college: "", registrationNo: "", govtId: "", judicialId: ""});
-                localStorage.removeItem("nyaya_user");
-              }} 
-              className="px-8 py-3 bg-[#111] hover:bg-red-600 border border-red-600/30 rounded-xl text-white font-google transition-all flex items-center gap-2 group"
-            >
-              <span className="group-hover:translate-x-1 transition-transform">Sign Out</span>
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7" /></svg>
-            </button>
           </div>
 
-          {/* Stats Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {stats.map((stat, i) => (
-              <motion.div
-                key={stat.label}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.1 }}
-                whileHover={{ y: -5 }}
-                className={`p-6 bg-gradient-to-br ${stat.color} backdrop-blur-md border border-white/5 rounded-3xl relative overflow-hidden group`}
-              >
-                <div className="absolute -right-4 -top-4 text-6xl opacity-5 group-hover:scale-125 transition-transform duration-500">{stat.icon}</div>
-                <div className="flex flex-col items-start gap-4">
-                  <div className="w-12 h-12 rounded-xl bg-white/10 flex items-center justify-center text-2xl">{stat.icon}</div>
-                  <div>
-                    <div className="text-3xl font-bold font-google tracking-tight">{stat.value} <span className="text-sm font-medium opacity-60">{stat.unit}</span></div>
-                    <div className="text-gray-400 text-sm mt-1">{stat.label}</div>
+          <button
+            type="button"
+            onClick={() => {
+              setIsAuthenticated(false);
+              setIsOtpStep(false);
+              setFormData({
+                firstName: "",
+                lastName: "",
+                email: "",
+                password: "",
+                otp: "",
+                college: "",
+                registrationNo: "",
+                govtId: "",
+                judicialId: "",
+              });
+              localStorage.removeItem("nyaya_user");
+            }}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[#C6A463]/30 bg-[#08111F] hover:border-rose-400/50 text-xs font-semibold text-[#F7F4EC]/85 hover:text-rose-200 transition-colors"
+          >
+            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+            Sign Out
+          </button>
+        </div>
+
+        {/* Stats */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {stats.map((stat) => (
+            <div key={stat.label} className="glass-navy rounded-2xl p-5 space-y-1.5">
+              <div className="text-[11px] font-mono uppercase tracking-wider text-[#C6A463]">
+                {stat.label}
+              </div>
+              <div className="font-serif-display text-3xl font-bold text-[#FAF8F3]">
+                {stat.value}{" "}
+                <span className="text-xs font-sans font-normal text-[#F7F4EC]/55">{stat.unit}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Breakdown & History */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 glass-navy rounded-3xl p-6 sm:p-8 space-y-6">
+            <h2 className="font-serif-display text-2xl font-bold text-[#FAF8F3]">
+              Module Activity Distribution
+            </h2>
+            <div className="space-y-5">
+              {modules.map((mod) => (
+                <div key={mod.name} className="space-y-2">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-[#F7F4EC]/85 font-medium">{mod.name}</span>
+                    <span className="font-mono text-[#DFC792]">
+                      {mod.progress}% ({mod.count})
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full bg-[#08111F] rounded-full overflow-hidden border border-[#C6A463]/15">
+                    <div
+                      className="h-full bg-[#C6A463] rounded-full transition-all duration-700"
+                      style={{ width: `${mod.progress}%` }}
+                    />
                   </div>
                 </div>
-              </motion.div>
-            ))}
+              ))}
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-            {/* Learning Progress */}
-            <div className="lg:col-span-2 space-y-6">
-              <h2 className="text-2xl font-google font-bold ml-2">Module Rankings</h2>
-              <div className="bg-[#1a1a1b]/50 backdrop-blur-xl border border-white/10 p-8 rounded-3xl space-y-8">
-                {modules.map((mod, i) => (
-                  <div key={i} className="space-y-3">
-                    <div className="flex justify-between items-center text-sm">
-                      <span className="text-gray-300 font-medium">{mod.name}</span>
-                      <span className="text-red-500 font-bold">{mod.progress}%</span>
+          <div className="glass-navy rounded-3xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-serif-display text-2xl font-bold text-[#FAF8F3]">
+                Activity Log
+              </h2>
+              <Clock className="w-4 h-4 text-[#C6A463]" aria-hidden="true" />
+            </div>
+
+            {visibleHistory.length === 0 ? (
+              <EmptyState
+                title="No Activity Yet"
+                description="Use Scenario Generator, Logic Solver, Library AI, or Assessment to record local session history."
+              />
+            ) : (
+              <div className="space-y-2.5">
+                {visibleHistory.map((item, i) => (
+                  <div
+                    key={i}
+                    className="p-3.5 rounded-xl bg-[#08111F]/80 border border-[#C6A463]/15 space-y-1"
+                  >
+                    <div className="flex justify-between items-center">
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-[#C6A463]">
+                        {item.type}
+                      </span>
+                      <span className="text-[10px] text-[#F7F4EC]/45">{item.time}</span>
                     </div>
-                    <div className="h-3 w-full bg-white/5 rounded-full overflow-hidden border border-white/5">
-                      <motion.div 
-                        initial={{ width: 0 }}
-                        animate={{ width: `${mod.progress}%` }}
-                        transition={{ duration: 1, delay: 0.5 + (i * 0.2) }}
-                        className={`h-full ${mod.color || "bg-red-600"} rounded-full relative`}
-                      >
-                        <div className="absolute inset-0 bg-gradient-to-r from-transparent to-white/10 animate-pulse" />
-                      </motion.div>
-                    </div>
+                    <p className="text-xs text-[#F7F4EC]/85 leading-relaxed">{item.action}</p>
                   </div>
                 ))}
-              </div>
-            </div>
 
-            {/* History Feed */}
-            <div className="space-y-6">
-              <h2 className="text-2xl font-google font-bold ml-2">History Log</h2>
-              <div className="bg-[#1a1a1b]/50 backdrop-blur-xl border border-white/10 rounded-3xl overflow-hidden">
-                <div className="divide-y divide-white/5">
-                  {historyLog.map((item, i) => (
-                    <motion.div 
-                      key={i}
-                      initial={{ opacity: 0, x: 20 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: 0.8 + (i * 0.1) }}
-                      className="p-5 hover:bg-red-600/10 transition-colors cursor-default group"
-                    >
-                      <div className="flex justify-between items-start mb-1">
-                        <span className="text-xs font-bold text-yellow-500 uppercase tracking-widest">{item.type}</span>
-                        <span className="text-[10px] text-gray-500 uppercase">{item.time}</span>
-                      </div>
-                      <p className="text-sm text-gray-200 font-medium group-hover:text-white transition-colors">{item.action}</p>
-                    </motion.div>
-                  ))}
-                </div>
-                <button className="w-full py-4 text-sm text-gray-500 hover:text-red-500 hover:bg-black transition-all font-medium border-t border-white/5">
-                  View All History
-                </button>
+                {userHistory.length > 6 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllHistory((prev) => !prev)}
+                    className="w-full py-2.5 rounded-xl border border-[#C6A463]/25 text-xs font-semibold text-[#DFC792] hover:bg-[#13233B] transition-colors"
+                  >
+                    {showAllHistory ? "Show Fewer Entries" : `View All History (${userHistory.length})`}
+                  </button>
+                )}
               </div>
-            </div>
+            )}
           </div>
         </div>
       </div>
     );
   }
 
-  // ── VISME-STYLE ANIMATED FULLSCREEN FLOW ──
-  
-  const slideVariants = {
-    initial: { opacity: 0, y: 30, scale: 0.98 },
-    animate: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.5, ease: [0.16, 1, 0.3, 1] } },
-    exit: { opacity: 0, y: -30, scale: 0.98, transition: { duration: 0.3, ease: [0.16, 1, 0.3, 1] } }
-  };
-
-  const currentStepKey = isOtpStep 
-    ? "otp" 
-    : (!isLogin && !activeRole) 
-    ? "role" 
-    : (!isLogin && activeRole === "STUDENT" && !studentType) 
-    ? "student_type" 
+  // Unauthenticated / Onboarding Flow
+  const currentStepKey = isOtpStep
+    ? "otp"
+    : !isLogin && !activeRole
+    ? "role"
+    : !isLogin && activeRole === "STUDENT" && !studentType
+    ? "student_type"
     : "details";
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center p-6 bg-[#0a0a0a] text-white overflow-hidden relative">
-      {/* Visme-style animated background accents */}
-      <div className="absolute top-0 right-0 w-[60vw] h-[60vw] bg-red-600/10 rounded-full blur-[120px] -z-10 animate-pulse" />
-      <div className="absolute bottom-0 left-0 w-[50vw] h-[50vw] bg-yellow-600/5 rounded-full blur-[100px] -z-10" />
-
-      <div className="w-full max-w-2xl relative z-10">
+    <div className="min-h-[70vh] flex items-center justify-center py-6">
+      <div className="w-full max-w-2xl">
         <AnimatePresence mode="wait">
-          
           {currentStepKey === "otp" && (
-            <motion.div key="step-otp" variants={slideVariants} initial="initial" animate="animate" exit="exit" className="bg-[#121212]/80 backdrop-blur-2xl border border-white/10 p-12 rounded-[2.5rem] shadow-[0_20px_60px_rgba(0,0,0,0.5)] text-center">
-              <div className="text-5xl mb-6">🔒</div>
-              <h2 className="text-4xl font-black tracking-tight mb-3">Verification Required</h2>
-              <p className="text-gray-400 text-lg mb-10">We've sent a secure code to <span className="text-white font-medium">{formData.email}</span></p>
-              
-              <form onSubmit={handleOtpVerify} className="space-y-8">
-                <input 
-                  type="text" name="otp" value={formData.otp} onChange={handleInputChange} 
-                  placeholder="Enter 6-digit code" 
-                  className="w-full bg-black/50 border border-white/10 p-6 rounded-2xl text-white text-center text-3xl tracking-[0.5em] focus:border-red-500 focus:outline-none transition-colors shadow-inner" 
-                  required 
+            <motion.div
+              key="step-otp"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              className="glass-navy rounded-3xl p-8 sm:p-10 text-center space-y-6"
+            >
+              <div className="w-12 h-12 rounded-2xl bg-[#C6A463]/15 border border-[#C6A463]/35 flex items-center justify-center mx-auto text-[#C6A463]">
+                <Lock className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div className="space-y-2">
+                <h2 className="font-serif-display text-3xl font-bold text-[#FAF8F3]">
+                  Email Verification Required
+                </h2>
+                <p className="text-sm text-[#F7F4EC]/70">
+                  Enter the 6-digit verification code sent to{" "}
+                  <strong className="text-[#FAF8F3]">{formData.email}</strong>.
+                </p>
+              </div>
+
+              {authError && <ErrorState title="Verification Issue" message={authError} />}
+
+              <form onSubmit={handleOtpVerify} className="space-y-5">
+                <label htmlFor="otp-input" className="sr-only">
+                  6-digit OTP verification code
+                </label>
+                <input
+                  id="otp-input"
+                  type="text"
+                  name="otp"
+                  value={formData.otp}
+                  onChange={handleInputChange}
+                  placeholder="Enter 6-digit code"
+                  className="w-full bg-[#08111F] border border-[#C6A463]/30 p-5 rounded-2xl text-[#FAF8F3] text-center text-2xl font-mono tracking-[0.4em] focus:border-[#C6A463] focus:outline-none"
+                  required
                 />
-                <button type="submit" disabled={isLoading} className="w-full py-5 bg-gradient-to-r from-red-600 to-red-500 hover:from-red-500 hover:to-red-400 text-white text-lg font-bold tracking-widest uppercase rounded-2xl transition-all shadow-[0_0_30px_rgba(220,38,38,0.3)] hover:shadow-[0_0_40px_rgba(220,38,38,0.5)]">
-                  {isLoading ? "Verifying Identity..." : "Complete Access"}
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full py-4 rounded-xl bg-[#C6A463] hover:bg-[#DFC792] disabled:opacity-50 text-[#08111F] text-xs font-bold uppercase tracking-wider transition-colors"
+                >
+                  {isLoading ? "Verifying Code..." : "Verify & Enter Chambers"}
                 </button>
               </form>
-              <button onClick={() => setIsOtpStep(false)} className="mt-8 text-gray-500 hover:text-white transition-colors uppercase tracking-widest text-xs font-bold">
-                Cancel & Go Back
+
+              <button
+                type="button"
+                onClick={() => setIsOtpStep(false)}
+                className="text-xs text-[#F7F4EC]/60 hover:text-[#DFC792] uppercase tracking-wider font-semibold"
+              >
+                ← Back to Sign In
               </button>
             </motion.div>
           )}
 
           {currentStepKey === "role" && (
-            <motion.div key="step-role" variants={slideVariants} initial="initial" animate="animate" exit="exit" className="flex flex-col items-center">
-              <div className="text-red-500 font-bold tracking-[0.3em] uppercase text-sm mb-4">Step 1 of 3</div>
-              <h2 className="text-5xl md:text-6xl font-black text-center mb-12 tracking-tighter">Choose Your <span className="text-transparent bg-clip-text bg-gradient-to-r from-red-500 to-orange-400">Legal Identity</span></h2>
-              
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full">
-                {[
-                  { id: "STUDENT", label: "Citizen / Student", icon: "👤", desc: "Access basic resources" },
-                  { id: "LAWYER", label: "Advocate", icon: "⚖️", desc: "Professional suite" },
-                  { id: "JUDGE", label: "Hon'ble Judge", icon: "🔨", desc: "Judicial simulation" }
-                ].map(role => (
-                  <motion.div
-                    key={role.id}
-                    whileHover={{ scale: 1.05, y: -5 }}
-                    whileTap={{ scale: 0.95 }}
-                    onClick={() => setActiveRole(role.id)}
-                    className="cursor-pointer p-8 rounded-3xl border border-white/10 bg-[#121212]/80 backdrop-blur-xl flex flex-col items-center text-center transition-all hover:border-red-500/50 hover:bg-red-500/5 group"
-                  >
-                    <div className="text-5xl mb-6 group-hover:scale-110 transition-transform">{role.icon}</div>
-                    <h3 className="text-xl font-bold mb-2">{role.label}</h3>
-                    <p className="text-gray-500 text-sm">{role.desc}</p>
-                  </motion.div>
-                ))}
+            <motion.div
+              key="step-role"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              className="space-y-8 text-center"
+            >
+              <div className="space-y-2">
+                <div className="text-xs font-mono uppercase tracking-[0.22em] text-[#C6A463]">
+                  Step 1 of 3 · Identity Setup
+                </div>
+                <h2 className="font-serif-display text-4xl font-bold text-[#FAF8F3]">
+                  Select Your Legal Role
+                </h2>
               </div>
-              <button onClick={() => setIsLogin(true)} className="mt-12 text-gray-500 hover:text-white transition-colors uppercase tracking-widest text-sm font-bold border-b border-transparent hover:border-white pb-1">
-                Already have an account? Sign In
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                {[
+                  {
+                    id: "STUDENT",
+                    label: "Citizen / Student",
+                    desc: "Legal study & research",
+                    icon: GraduationCap,
+                  },
+                  {
+                    id: "LAWYER",
+                    label: "Advocate",
+                    desc: "Practice & drafting tools",
+                    icon: Scale,
+                  },
+                  {
+                    id: "JUDGE",
+                    label: "Judicial Officer",
+                    desc: "Bench evaluation view",
+                    icon: ShieldCheck,
+                  },
+                ].map((r) => {
+                  const Icon = r.icon;
+                  return (
+                    <button
+                      type="button"
+                      key={r.id}
+                      onClick={() => setActiveRole(r.id)}
+                      className="glass-navy rounded-2xl p-6 text-center hover:border-[#C6A463] transition-all space-y-3"
+                    >
+                      <div className="w-11 h-11 rounded-xl bg-[#C6A463]/15 border border-[#C6A463]/30 flex items-center justify-center mx-auto text-[#C6A463]">
+                        <Icon className="w-5 h-5" aria-hidden="true" />
+                      </div>
+                      <div className="font-serif-display text-xl font-bold text-[#FAF8F3]">
+                        {r.label}
+                      </div>
+                      <p className="text-xs text-[#F7F4EC]/65">{r.desc}</p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsLogin(true)}
+                className="text-xs font-semibold text-[#DFC792] hover:underline uppercase tracking-wider"
+              >
+                Already registered? Sign In
               </button>
             </motion.div>
           )}
 
           {currentStepKey === "student_type" && (
-            <motion.div key="step-student-type" variants={slideVariants} initial="initial" animate="animate" exit="exit" className="flex flex-col items-center w-full max-w-xl mx-auto">
-              <div className="text-red-500 font-bold tracking-[0.3em] uppercase text-sm mb-4">Step 2 of 3</div>
-              <h2 className="text-5xl font-black text-center mb-12 tracking-tighter">Specify Your <span className="text-transparent bg-clip-text bg-gradient-to-r from-red-500 to-orange-400">Path</span></h2>
-              
-              <div className="w-full space-y-4">
-                <button onClick={() => setStudentType("LAW_STUDENT")} className="w-full p-8 border border-white/10 rounded-3xl bg-[#121212]/80 backdrop-blur-xl hover:border-red-500/50 hover:bg-red-500/5 transition-all text-left group">
-                  <div className="flex justify-between items-center">
-                    <div>
-                      <div className="text-2xl font-bold text-white mb-2 group-hover:text-red-400 transition-colors">Law Student</div>
-                      <div className="text-gray-400">Enrolled in an Indian Law College</div>
-                    </div>
-                    <div className="text-3xl opacity-0 group-hover:opacity-100 transform translate-x-[-20px] group-hover:translate-x-0 transition-all">→</div>
+            <motion.div
+              key="step-student-type"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              className="glass-navy rounded-3xl p-8 space-y-6"
+            >
+              <div className="text-center space-y-1.5">
+                <div className="text-xs font-mono uppercase tracking-[0.22em] text-[#C6A463]">
+                  Step 2 of 3
+                </div>
+                <h2 className="font-serif-display text-3xl font-bold text-[#FAF8F3]">
+                  Specify Academic or Citizen Track
+                </h2>
+              </div>
+
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  onClick={() => setStudentType("LAW_STUDENT")}
+                  className="w-full p-5 rounded-2xl bg-[#08111F] border border-[#C6A463]/25 hover:border-[#C6A463] text-left transition-colors"
+                >
+                  <div className="font-serif-display text-xl font-bold text-[#FAF8F3]">
+                    Law Student
+                  </div>
+                  <div className="text-xs text-[#F7F4EC]/65 mt-1">
+                    Enrolled in an Indian law college or university faculty
                   </div>
                 </button>
-                <button onClick={() => setStudentType("NORMAL_USER")} className="w-full p-8 border border-white/10 rounded-3xl bg-[#121212]/80 backdrop-blur-xl hover:border-red-500/50 hover:bg-red-500/5 transition-all text-left group">
-                  <div className="flex justify-between items-center">
-                    <div>
-                      <div className="text-2xl font-bold text-white mb-2 group-hover:text-red-400 transition-colors">Citizen User</div>
-                      <div className="text-gray-400">Seeking general legal knowledge</div>
-                    </div>
-                    <div className="text-3xl opacity-0 group-hover:opacity-100 transform translate-x-[-20px] group-hover:translate-x-0 transition-all">→</div>
+                <button
+                  type="button"
+                  onClick={() => setStudentType("NORMAL_USER")}
+                  className="w-full p-5 rounded-2xl bg-[#08111F] border border-[#C6A463]/25 hover:border-[#C6A463] text-left transition-colors"
+                >
+                  <div className="font-serif-display text-xl font-bold text-[#FAF8F3]">
+                    Citizen Researcher
+                  </div>
+                  <div className="text-xs text-[#F7F4EC]/65 mt-1">
+                    Exploring Indian statutes, rights, and legal literacy
                   </div>
                 </button>
               </div>
-              <button onClick={() => setActiveRole(null)} className="mt-10 text-gray-500 hover:text-white transition-colors uppercase tracking-widest text-xs font-bold">
+
+              <button
+                type="button"
+                onClick={() => setActiveRole(null)}
+                className="text-xs text-[#F7F4EC]/60 hover:text-[#DFC792] uppercase tracking-wider font-semibold"
+              >
                 ← Back to Roles
               </button>
             </motion.div>
           )}
 
           {currentStepKey === "details" && (
-            <motion.div key="step-details" variants={slideVariants} initial="initial" animate="animate" exit="exit" className="bg-[#121212]/80 backdrop-blur-2xl border border-white/10 p-10 md:p-14 rounded-[2.5rem] shadow-[0_20px_60px_rgba(0,0,0,0.5)]">
+            <motion.div
+              key="step-details"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              className="glass-navy rounded-3xl p-7 sm:p-10 space-y-6"
+            >
               {!isLogin && (
-                <button onClick={() => studentType ? setStudentType(null) : setActiveRole(null)} className="text-gray-500 hover:text-white transition-colors uppercase tracking-widest text-[10px] font-bold flex items-center gap-2 mb-8">
-                  ← Change Selection
+                <button
+                  type="button"
+                  onClick={() => (studentType ? setStudentType(null) : setActiveRole(null))}
+                  className="text-xs text-[#F7F4EC]/60 hover:text-[#DFC792] uppercase tracking-wider font-semibold"
+                >
+                  ← Change Role Selection
                 </button>
               )}
-              
-              <div className="mb-10">
-                <div className="text-red-500 font-bold tracking-[0.3em] uppercase text-xs mb-3">Nyaya AI Gateway</div>
-                <h2 className="text-4xl md:text-5xl font-black tracking-tighter text-white">
-                  {isLogin ? "Welcome Back." : "Final Details."}
+
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#C6A463] flex items-center gap-2">
+                  <User className="w-3.5 h-3.5" aria-hidden="true" />
+                  Nyaya AI Authentication
+                </div>
+                <h2 className="font-serif-display text-3xl sm:text-4xl font-bold text-[#FAF8F3]">
+                  {isLogin ? "Sign In to Chambers" : "Complete Registration"}
                 </h2>
               </div>
 
-              <form onSubmit={handleSubmit} className="space-y-5">
+              {authError && <ErrorState title="Authentication Error" message={authError} />}
+
+              <form onSubmit={handleSubmit} className="space-y-4">
                 {!isLogin && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                    <input type="text" name="firstName" value={formData.firstName} onChange={handleInputChange} placeholder="First Name" className="w-full bg-black/50 border border-white/10 p-5 rounded-2xl text-white focus:border-red-500 focus:outline-none transition-colors" required />
-                    <input type="text" name="lastName" value={formData.lastName} onChange={handleInputChange} placeholder="Last Name" className="w-full bg-black/50 border border-white/10 p-5 rounded-2xl text-white focus:border-red-500 focus:outline-none transition-colors" required />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <input
+                      type="text"
+                      name="firstName"
+                      value={formData.firstName}
+                      onChange={handleInputChange}
+                      placeholder="First Name"
+                      className="w-full bg-[#08111F] border border-[#C6A463]/25 p-3.5 rounded-xl text-sm text-[#FAF8F3] focus:border-[#C6A463] focus:outline-none"
+                      required
+                    />
+                    <input
+                      type="text"
+                      name="lastName"
+                      value={formData.lastName}
+                      onChange={handleInputChange}
+                      placeholder="Last Name"
+                      className="w-full bg-[#08111F] border border-[#C6A463]/25 p-3.5 rounded-xl text-sm text-[#FAF8F3] focus:border-[#C6A463] focus:outline-none"
+                      required
+                    />
                   </div>
                 )}
-                
-                <input type="email" name="email" value={formData.email} onChange={handleInputChange} placeholder="Email Address" className="w-full bg-black/50 border border-white/10 p-5 rounded-2xl text-white focus:border-red-500 focus:outline-none transition-colors" required />
-                
+
+                <input
+                  type="email"
+                  name="email"
+                  value={formData.email}
+                  onChange={handleInputChange}
+                  placeholder="Email Address"
+                  className="w-full bg-[#08111F] border border-[#C6A463]/25 p-3.5 rounded-xl text-sm text-[#FAF8F3] focus:border-[#C6A463] focus:outline-none"
+                  required
+                />
+
                 {!isLogin && activeRole === "STUDENT" && studentType === "LAW_STUDENT" && (
-                  <div className="space-y-5">
-                    <select name="college" required value={formData.college} onChange={handleInputChange} className="w-full bg-black/50 border border-white/10 p-5 rounded-2xl text-white focus:border-red-500 focus:outline-none appearance-none transition-colors">
-                      <option value="" disabled>Select Law College</option>
-                      {lawColleges.map((c, i) => <option key={i} value={c}>{c}</option>)}
+                  <div className="space-y-4">
+                    <select
+                      name="college"
+                      required
+                      value={formData.college}
+                      onChange={handleInputChange}
+                      className="w-full bg-[#08111F] border border-[#C6A463]/25 p-3.5 rounded-xl text-sm text-[#FAF8F3] focus:border-[#C6A463] focus:outline-none"
+                    >
+                      <option value="" disabled>
+                        Select Law College
+                      </option>
+                      {lawColleges.map((c, i) => (
+                        <option key={i} value={c}>
+                          {c}
+                        </option>
+                      ))}
                     </select>
-                    <input type="text" name="registrationNo" placeholder="College Registration No." required value={formData.registrationNo} onChange={handleInputChange} className="w-full bg-black/50 border border-white/10 p-5 rounded-2xl text-white focus:border-red-500 focus:outline-none transition-colors" />
+                    <input
+                      type="text"
+                      name="registrationNo"
+                      placeholder="College Registration No."
+                      required
+                      value={formData.registrationNo}
+                      onChange={handleInputChange}
+                      className="w-full bg-[#08111F] border border-[#C6A463]/25 p-3.5 rounded-xl text-sm text-[#FAF8F3] focus:border-[#C6A463] focus:outline-none"
+                    />
                   </div>
                 )}
-                
+
                 {!isLogin && activeRole === "LAWYER" && (
-                  <input type="text" name="govtId" placeholder="Advocate Bar Council ID" required value={formData.govtId} onChange={handleInputChange} className="w-full bg-black/50 border border-white/10 p-5 rounded-2xl text-white focus:border-red-500 focus:outline-none transition-colors" />
+                  <input
+                    type="text"
+                    name="govtId"
+                    placeholder="Advocate Bar Council Enrollment ID"
+                    required
+                    value={formData.govtId}
+                    onChange={handleInputChange}
+                    className="w-full bg-[#08111F] border border-[#C6A463]/25 p-3.5 rounded-xl text-sm text-[#FAF8F3] focus:border-[#C6A463] focus:outline-none"
+                  />
                 )}
-                
+
                 {!isLogin && activeRole === "JUDGE" && (
-                  <input type="text" name="judicialId" placeholder="Judicial Officer ID" required value={formData.judicialId} onChange={handleInputChange} className="w-full bg-black/50 border border-white/10 p-5 rounded-2xl text-white focus:border-red-500 focus:outline-none transition-colors" />
+                  <input
+                    type="text"
+                    name="judicialId"
+                    placeholder="Judicial Officer / Academic Faculty ID"
+                    required
+                    value={formData.judicialId}
+                    onChange={handleInputChange}
+                    className="w-full bg-[#08111F] border border-[#C6A463]/25 p-3.5 rounded-xl text-sm text-[#FAF8F3] focus:border-[#C6A463] focus:outline-none"
+                  />
                 )}
 
-                <input type="password" name="password" value={formData.password} onChange={handleInputChange} placeholder="Secure Password" className="w-full bg-black/50 border border-white/10 p-5 rounded-2xl text-white focus:border-red-500 focus:outline-none transition-colors" required />
+                <input
+                  type="password"
+                  name="password"
+                  value={formData.password}
+                  onChange={handleInputChange}
+                  placeholder="Password"
+                  className="w-full bg-[#08111F] border border-[#C6A463]/25 p-3.5 rounded-xl text-sm text-[#FAF8F3] focus:border-[#C6A463] focus:outline-none"
+                  required
+                />
 
-                <div className="pt-6">
-                  <button type="submit" disabled={isLoading} className="w-full py-5 bg-gradient-to-r from-red-600 to-red-500 hover:from-red-500 hover:to-red-400 text-white text-sm font-bold tracking-[0.2em] uppercase rounded-2xl transition-all shadow-[0_0_20px_rgba(220,38,38,0.2)] hover:shadow-[0_0_40px_rgba(220,38,38,0.4)]">
-                    {isLoading ? "Authenticating..." : (isLogin ? "Access Intelligence" : "Initialize Identity")}
-                  </button>
-                </div>
-                
-                <div className="text-center pt-4">
-                  <button type="button" onClick={() => setIsLogin(!isLogin)} className="text-gray-500 hover:text-white transition-colors uppercase tracking-widest text-[10px] font-bold">
-                    {isLogin ? "New user? Register now" : "Already registered? Sign in"}
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full py-4 rounded-xl bg-[#C6A463] hover:bg-[#DFC792] disabled:opacity-50 text-[#08111F] text-xs font-bold uppercase tracking-wider transition-colors"
+                >
+                  {isLoading
+                    ? "Authenticating..."
+                    : isLogin
+                    ? "Continue with Email OTP"
+                    : "Create Account & Send OTP"}
+                </button>
+
+                <div className="text-center pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsLogin(!isLogin);
+                      setAuthError("");
+                    }}
+                    className="text-xs text-[#DFC792] hover:underline font-medium"
+                  >
+                    {isLogin ? "New to Nyaya AI? Register an account" : "Already registered? Sign in"}
                   </button>
                 </div>
               </form>
             </motion.div>
           )}
-
         </AnimatePresence>
       </div>
     </div>

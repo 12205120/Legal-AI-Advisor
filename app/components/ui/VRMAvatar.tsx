@@ -83,7 +83,7 @@ export default function VRMAvatar({
 
       },
       (progress) => {
-        // console.log("Loading model...", 100.0 * (progress.loaded / progress.total), "%");
+        void progress;
       },
       (err) => {
         console.error(err);
@@ -215,35 +215,26 @@ export default function VRMAvatar({
   }, [vrmUrl]);
 
   return (
-    <div className="relative w-full h-full bg-gradient-to-b from-slate-800 to-black overflow-hidden flex items-center justify-center rounded-3xl">
+    <div className="relative w-full h-full bg-gradient-to-b from-[#0D192B] to-[#060D18] overflow-hidden flex items-center justify-center rounded-2xl">
       {error && (
-        <div className="absolute inset-0 z-20 bg-black/80 flex flex-col items-center justify-center p-6 text-center backdrop-blur-sm border border-red-500/30 rounded-3xl">
-          <div className="text-4xl mb-4">🤖</div>
-          <h3 className="text-red-400 font-bold mb-2 uppercase tracking-widest text-sm">3D Avatar Missing</h3>
-          <p className="text-white/60 text-xs leading-relaxed max-w-xs">
-            {error}
-          </p>
-          <div className="mt-4 p-3 bg-white/5 rounded-lg border border-white/10 text-left w-full max-w-sm">
-            <div className="text-[10px] text-cyan-400 uppercase tracking-widest font-bold mb-2">How to add character:</div>
-            <ol className="text-[10px] text-white/50 space-y-1 list-decimal list-inside">
-              <li>Download <b>VRoid Studio</b> (free).</li>
-              <li>Create a female character with a black coat and white band.</li>
-              <li>Export as VRM (v0.0 is best for compatibility).</li>
-              <li>Rename the file to <b>sara.vrm</b>.</li>
-              <li>Place it inside the <b>public/</b> folder of this project.</li>
-            </ol>
+        <div className="absolute inset-0 z-20 bg-[#08111F]/90 flex flex-col items-center justify-center p-6 text-center backdrop-blur-sm border border-[#C6A463]/30 rounded-2xl">
+          <div className="font-serif-display text-2xl font-bold text-[#FAF8F3] mb-2">
+            3D Counsel Avatar Unavailable
           </div>
+          <p className="text-[#F7F4EC]/65 text-xs leading-relaxed max-w-xs">{error}</p>
         </div>
       )}
-      
+
       {/* Three.js Canvas Container */}
       <div ref={containerRef} className="absolute inset-0 z-10 w-full h-full" />
-      
-      {/* Subtle UI Overlay to show it's "AI Sara" */}
-      <div className="absolute bottom-4 right-4 z-20">
-        <div className="flex items-center gap-2 bg-black/50 px-2 py-1 rounded border border-cyan-500/30 backdrop-blur-sm">
-          <div className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-          <div className="text-[9px] text-cyan-400 font-bold uppercase tracking-widest">3D Neural Engine Active</div>
+
+      {/* Subtle Chambers Status Overlay */}
+      <div className="absolute bottom-3 right-3 z-20">
+        <div className="flex items-center gap-2 bg-[#08111F]/80 px-2.5 py-1 rounded-full border border-[#C6A463]/30 backdrop-blur-sm">
+          <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <div className="text-[10px] font-mono text-[#DFC792] uppercase tracking-wider">
+            AI Counsel Sara
+          </div>
         </div>
       </div>
     </div>

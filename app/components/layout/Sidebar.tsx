@@ -1,26 +1,31 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useCallback } from "react";
+import { ArrowLeft, ArrowLeftRight, Scale, ShieldCheck, User, X } from "lucide-react";
 import { useGesture } from "../ui/GestureContext";
+import { BrandMark } from "../ui/BrandMark";
 
 export default function Sidebar({
   active,
-  setActive
+  setActive,
+  onReturnHome,
+  onCloseMobile,
 }: {
   active: string;
   setActive: (tab: string) => void;
+  onReturnHome?: () => void;
+  onCloseMobile?: () => void;
 }) {
   const { cursorX, cursorY, isPinching, isActive } = useGesture();
 
   const items = [
-    { id: "trainer", label: "⚖ Trainer", icon: "⚖" },
-    { id: "mapper", label: "🗺 Mapper", icon: "🗺" },
-    { id: "bail", label: "🔓 Bail", icon: "🔓" },
-    { id: "profile", label: "👤 Profile", icon: "👤" },
+    { id: "trainer", label: "Trainer Suite", icon: Scale },
+    { id: "mapper", label: "Law Mapper", icon: ArrowLeftRight },
+    { id: "bail", label: "Bail Drafter", icon: ShieldCheck },
+    { id: "profile", label: "Profile & Vault", icon: User },
   ];
 
-  // Gesture-based hover detection: find which item the cursor overlaps
-  const getHoveredItem = () => {
-    if (!isActive) return null;
+  const getHoveredItem = useCallback(() => {
+    if (!isActive || typeof document === "undefined") return null;
     for (const item of items) {
       const el = document.getElementById(`sidebar-item-${item.id}`);
       if (!el) continue;
@@ -35,87 +40,127 @@ export default function Sidebar({
       }
     }
     return null;
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isActive, cursorX, cursorY]);
 
   const hoveredItem = isActive ? getHoveredItem() : null;
 
-  // When pinching over a sidebar item, navigate to it
   useEffect(() => {
     if (!isActive || !isPinching) return;
     const hovered = getHoveredItem();
     if (hovered && hovered !== active) {
       setActive(hovered);
     }
-  }, [isPinching, isActive, cursorX, cursorY]);
+  }, [isPinching, isActive, active, setActive, getHoveredItem]);
 
   return (
-    <div className="w-72 bg-black/80 backdrop-blur-3xl border-r border-red-600/20 p-8 flex flex-col">
-      <h1 className="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-[#f21c1c] to-[#ecb31c] mb-12 tracking-tighter">
-        NYAYA_AI
-      </h1>
-
-      <div className="space-y-4 flex-1">
-        {items.map((item) => {
-          const isHovered = hoveredItem === item.id;
-          const isActiveTab = active === item.id;
-
-          return (
-            <div
-              id={`sidebar-item-${item.id}`}
-              data-gesture-id={`sidebar-${item.id}`}
-              key={item.id}
-              onClick={() => setActive(item.id)}
-              className={`group relative p-4 rounded-xl cursor-pointer transition-all duration-500 overflow-hidden ${
-                isActiveTab
-                  ? "bg-[#f21c1c]/10 border border-[#f21c1c]/30 shadow-[0_0_20px_rgba(242,28,28,0.15)]"
-                  : isHovered
-                  ? "bg-white/5 border border-white/10 translate-x-1"
-                  : "bg-transparent border border-transparent"
-              }`}
-            >
-              <div className="flex items-center gap-4 relative z-10">
-                <span className={`text-xl transition-transform duration-300 ${isHovered ? "scale-110" : ""}`}>
-                  {item.icon}
-                </span>
-                <span className={`text-sm tracking-wide transition-colors duration-300 ${
-                  isActiveTab ? "text-[#f21c1c] font-bold" : isHovered ? "text-white" : "text-slate-400"
-                }`}>
-                  {item.label.split(" ").slice(1).join(" ").toUpperCase()}
-                </span>
-                
-                {isHovered && !isActiveTab && (
-                  <div className="ml-auto w-2 h-2 rounded-full bg-[#f21c1c] animate-ping" />
-                )}
+    <aside
+      aria-label="Workspace Sidebar"
+      className="w-72 h-full bg-[#060D18] border-r border-[#C6A463]/20 p-6 flex flex-col justify-between"
+    >
+      <div>
+        <div className="flex items-center justify-between gap-3 mb-8">
+          <button
+            type="button"
+            onClick={() => onReturnHome?.()}
+            className="flex items-center gap-3 text-left group rounded-xl p-1"
+          >
+            <BrandMark className="w-9 h-9" />
+            <div>
+              <div className="font-serif-display text-2xl font-bold text-[#FAF8F3] leading-none">
+                Nyaya <span className="text-[#C6A463]">AI</span>
               </div>
-              
-              {isActiveTab && (
-                <div className="absolute left-0 top-0 bottom-0 w-1 bg-[#f21c1c] shadow-[0_0_15px_#f21c1c]" />
-              )}
+              <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#F7F4EC]/50 mt-1">
+                Chambers OS
+              </div>
             </div>
-          );
-        })}
+          </button>
+
+          {onCloseMobile && (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label="Close navigation drawer"
+              className="lg:hidden p-2 rounded-lg border border-[#C6A463]/20 text-[#F7F4EC]/70 hover:text-white"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        <nav aria-label="Workspace Modules" className="space-y-2">
+          {items.map((item) => {
+            const Icon = item.icon;
+            const isHovered = hoveredItem === item.id;
+            const isActiveTab = active === item.id;
+
+            return (
+              <button
+                type="button"
+                id={`sidebar-item-${item.id}`}
+                data-gesture-id={`sidebar-${item.id}`}
+                key={item.id}
+                onClick={() => setActive(item.id)}
+                aria-current={isActiveTab ? "page" : undefined}
+                className={`w-full relative p-3.5 rounded-xl flex items-center gap-3.5 text-left transition-all ${
+                  isActiveTab
+                    ? "bg-[#C6A463]/15 border border-[#C6A463]/40 text-[#FAF8F3] shadow-sm"
+                    : isHovered
+                    ? "bg-[#0D192B] border border-[#C6A463]/25 text-[#FAF8F3]"
+                    : "bg-transparent border border-transparent text-[#F7F4EC]/65 hover:bg-[#0D192B]/60 hover:text-[#FAF8F3]"
+                }`}
+              >
+                {isActiveTab && (
+                  <span
+                    className="absolute left-0 top-2 bottom-2 w-1 rounded-r bg-[#C6A463]"
+                    aria-hidden="true"
+                  />
+                )}
+                <Icon
+                  className={`w-4 h-4 shrink-0 ${
+                    isActiveTab ? "text-[#C6A463]" : "text-[#F7F4EC]/50"
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="text-sm font-medium tracking-wide">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
       </div>
 
-      {/* Gesture mode status display */}
-      <div className={`mt-auto p-4 rounded-xl border transition-all duration-500 ${
-        isActive 
-          ? "border-[#f21c1c]/20 bg-[#f21c1c]/5" 
-          : "border-white/5 bg-white/2"
-      }`}>
-        <div className={`text-[10px] tracking-[0.2em] font-black mb-2 ${
-          isActive ? "text-[#f21c1c]" : "text-slate-500"
-        }`}>
-          {isActive ? "SYSTEM_ACTIVE" : "GESTURE_IDLE"}
-        </div>
-        <div className="flex items-center gap-3">
-          <div className={`w-2 h-2 rounded-full ${
-            isActive ? "bg-[#ecb31c] animate-pulse" : "bg-slate-700"
-          }`} />
-          <div className="text-[10px] text-slate-400 font-mono uppercase">
-            {isActive ? "Link Established" : "Awaiting Input"}
+      <div className="space-y-3 pt-6 border-t border-[#C6A463]/15">
+        {onReturnHome && (
+          <button
+            type="button"
+            onClick={onReturnHome}
+            className="w-full py-2.5 px-3.5 rounded-xl border border-[#C6A463]/20 hover:border-[#C6A463]/50 bg-[#0D192B]/60 text-xs font-medium text-[#F7F4EC]/75 hover:text-[#DFC792] flex items-center gap-2 transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+            Return to Overview
+          </button>
+        )}
+
+        <div
+          className={`p-3.5 rounded-xl border transition-colors ${
+            isActive
+              ? "border-[#C6A463]/35 bg-[#C6A463]/10"
+              : "border-[#C6A463]/15 bg-[#0D192B]/40"
+          }`}
+        >
+          <div className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#C6A463] mb-1.5">
+            {isActive ? "Gesture Control Active" : "Accessibility Mode"}
+          </div>
+          <div className="flex items-center gap-2 text-[11px] text-[#F7F4EC]/65">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                isActive ? "bg-emerald-400 animate-pulse" : "bg-[#F7F4EC]/30"
+              }`}
+            />
+            <span>{isActive ? "Camera hand tracking on" : "Keyboard & mouse active"}</span>
           </div>
         </div>
       </div>
-    </div>
+    </aside>
   );
 }

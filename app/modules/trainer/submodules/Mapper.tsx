@@ -1,16 +1,8 @@
 "use client";
 import { useState } from "react";
+import { ArrowLeftRight, ArrowRight, Scale } from "lucide-react";
 import { getBackendUrl } from "@/app/lib/legal_service";
-
-const IPC_BNS_FALLBACK: Record<string, { ipcSection: string; bnsSection: string; crimeName: string; punishment: string; difference: string }> = {
-  "302": { ipcSection: "IPC 302", bnsSection: "BNS 103", crimeName: "Murder", punishment: "Death or imprisonment for life, and fine.", difference: "Section 103 BNS replaces IPC 302 and adds specific mob lynching aggravated liability under 103(2)." },
-  "307": { ipcSection: "IPC 307", bnsSection: "BNS 109", crimeName: "Attempt to Murder", punishment: "Imprisonment up to 10 years and fine; life imprisonment if hurt is caused.", difference: "BNS 109 retains the substantive structure of IPC 307 with modernized statutory terminology." },
-  "376": { ipcSection: "IPC 376", bnsSection: "BNS 64", crimeName: "Rape", punishment: "Rigorous imprisonment not less than 10 years up to life, and fine.", difference: "BNS consolidates sexual offences in Chapter V (Sections 63–70) with stricter timelines under BNSS." },
-  "379": { ipcSection: "IPC 379", bnsSection: "BNS 303", crimeName: "Theft", punishment: "Imprisonment up to 3 years, or fine, or both (community service for first-time small value theft).", difference: "BNS 303 introduces community service as a punishment for first-time petty theft under ₹5,000 if property is returned." },
-  "420": { ipcSection: "IPC 420", bnsSection: "BNS 318(4)", crimeName: "Cheating and Dishonestly Inducing Delivery of Property", punishment: "Imprisonment up to 7 years and fine.", difference: "BNS Section 318 unifies IPC Sections 415–420 into one streamlined cheating provision." },
-  "498a": { ipcSection: "IPC 498A", bnsSection: "BNS 85", crimeName: "Cruelty by Husband or Relatives", punishment: "Imprisonment up to 3 years and fine.", difference: "BNS 85/86 preserves the offence of domestic cruelty while separately codifying the definition of cruelty in Section 86." },
-  "120b": { ipcSection: "IPC 120B", bnsSection: "BNS 61", crimeName: "Criminal Conspiracy", punishment: "Same as abetment of the offence conspired, or up to 6 months/fine for minor conspiracies.", difference: "BNS 61 consolidates conspiracy definitions and punishments under a single section." },
-};
+import { EmptyState, ErrorState, LoadingState } from "@/app/components/ui/StateDisplay";
 
 interface MappingData {
   ipcSection: string;
@@ -21,14 +13,78 @@ interface MappingData {
   error?: string;
 }
 
+const IPC_BNS_FALLBACK: Record<string, MappingData> = {
+  "302": {
+    ipcSection: "IPC 302",
+    bnsSection: "BNS 103",
+    crimeName: "Murder",
+    punishment: "Death or imprisonment for life, and fine.",
+    difference:
+      "Section 103 BNS replaces IPC 302 and adds specific mob lynching aggravated liability under 103(2).",
+  },
+  "307": {
+    ipcSection: "IPC 307",
+    bnsSection: "BNS 109",
+    crimeName: "Attempt to Murder",
+    punishment: "Imprisonment up to 10 years and fine; life imprisonment if hurt is caused.",
+    difference:
+      "BNS 109 retains the substantive structure of IPC 307 with modernized statutory terminology.",
+  },
+  "376": {
+    ipcSection: "IPC 376",
+    bnsSection: "BNS 64",
+    crimeName: "Rape",
+    punishment: "Rigorous imprisonment not less than 10 years up to life, and fine.",
+    difference:
+      "BNS consolidates sexual offences in Chapter V (Sections 63–70) with stricter timelines under BNSS.",
+  },
+  "379": {
+    ipcSection: "IPC 379",
+    bnsSection: "BNS 303",
+    crimeName: "Theft",
+    punishment:
+      "Imprisonment up to 3 years, or fine, or both (community service for first-time small value theft).",
+    difference:
+      "BNS 303 introduces community service as a punishment for first-time petty theft under ₹5,000 if property is returned.",
+  },
+  "420": {
+    ipcSection: "IPC 420",
+    bnsSection: "BNS 318(4)",
+    crimeName: "Cheating and Dishonestly Inducing Delivery of Property",
+    punishment: "Imprisonment up to 7 years and fine.",
+    difference: "BNS Section 318 unifies IPC Sections 415–420 into one streamlined cheating provision.",
+  },
+  "498a": {
+    ipcSection: "IPC 498A",
+    bnsSection: "BNS 85",
+    crimeName: "Cruelty by Husband or Relatives",
+    punishment: "Imprisonment up to 3 years and fine.",
+    difference:
+      "BNS 85/86 preserves the offence of domestic cruelty while separately codifying the definition of cruelty in Section 86.",
+  },
+  "120b": {
+    ipcSection: "IPC 120B",
+    bnsSection: "BNS 61",
+    crimeName: "Criminal Conspiracy",
+    punishment:
+      "Same as abetment of the offence conspired, or up to 6 months/fine for minor conspiracies.",
+    difference: "BNS 61 consolidates conspiracy definitions and punishments under a single section.",
+  },
+};
+
 export default function Mapper() {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [mappingResult, setMappingResult] = useState<MappingData | null>(null);
+  const [validationError, setValidationError] = useState("");
 
   const handleMapLaw = async () => {
-    if (!query.trim()) return;
-    
+    if (!query.trim()) {
+      setValidationError("Enter an IPC section number (e.g., 302, 420) or offence name.");
+      return;
+    }
+
+    setValidationError("");
     setLoading(true);
     setMappingResult(null);
 
@@ -46,7 +102,10 @@ export default function Mapper() {
       console.warn("Backend mapping error:", error instanceof Error ? error.message : "Unknown error");
       const lower = query.toLowerCase();
       const matched = Object.entries(IPC_BNS_FALLBACK).find(
-        ([sec, item]) => lower.includes(sec) || lower.includes(item.crimeName.toLowerCase()) || lower.includes(item.bnsSection.toLowerCase())
+        ([sec, item]) =>
+          lower.includes(sec) ||
+          lower.includes(item.crimeName.toLowerCase()) ||
+          lower.includes(item.bnsSection.toLowerCase())
       );
       if (matched) {
         setMappingResult(matched[1]);
@@ -57,7 +116,8 @@ export default function Mapper() {
           bnsSection: "BNS 2023 Schedule",
           crimeName: query,
           punishment: "Refer to corresponding BNS 2023 chapter punishment schedule.",
-          difference: "Bharatiya Nyaya Sanhita (BNS), 2023 reorganizes IPC 1860 sections, introduces community service for minor offences, and updates electronic and organized-crime provisions."
+          difference:
+            "Bharatiya Nyaya Sanhita (BNS), 2023 reorganizes IPC 1860 sections, introduces community service for minor offences, and updates electronic and organized-crime provisions.",
         });
       }
     } finally {
@@ -66,125 +126,134 @@ export default function Mapper() {
   };
 
   return (
-    <div className="bg-black/60 backdrop-blur-2xl border border-red-600/30 rounded-3xl p-8 shadow-[0_0_40px_rgba(242,28,28,0.15)] transition-all duration-500">
-      
-      {/* Header section */}
-      <div className="mb-8 border-b border-white/10 pb-4">
-        <h2 className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-red-500 via-red-600 to-yellow-600 tracking-widest uppercase flex items-center gap-3">
-          <svg className="w-6 h-6 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
-          </svg>
+    <div className="space-y-6 animate-in">
+      <div className="border-b border-[#C6A463]/20 pb-5">
+        <div className="text-[11px] font-mono uppercase tracking-[0.22em] text-[#C6A463] mb-1.5">
+          Statutory Cross-Reference · IPC 1860 to BNS 2023
+        </div>
+        <h1 className="font-serif-display text-3xl sm:text-4xl font-bold text-[#FAF8F3]">
           IPC to BNS Neural Mapper
-        </h2>
-        <p className="text-white/60 text-sm mt-2">Instantly translate legacy Indian Penal Code sections to the new Bharatiya Nyaya Sanhita equivalents with AI precision.</p>
+        </h1>
+        <p className="text-sm text-[#F7F4EC]/70 mt-1.5 max-w-2xl">
+          Translate legacy Indian Penal Code sections into their Bharatiya Nyaya Sanhita 2023
+          equivalents and inspect legislative modifications.
+        </p>
       </div>
 
-      {/* Input section */}
-      <div className="flex gap-4 mb-10">
-        <div className="relative flex-1 group">
-          <div className="absolute -inset-0.5 bg-gradient-to-r from-red-600 to-yellow-600 rounded-xl blur opacity-20 group-hover:opacity-40 transition duration-500"></div>
-          <input
-            type="text"
-            placeholder="Enter IPC section or crime (e.g., 'IPC 302' or 'Theft')"
-            className="relative w-full p-4 bg-black/80 border border-red-600/30 rounded-xl text-white focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 transition-all font-mono placeholder:text-gray-600"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleMapLaw()}
-          />
-        </div>
-        
-        <button
-          onClick={handleMapLaw}
-          disabled={loading}
-          className="relative group overflow-hidden rounded-xl p-[1px] w-40 flex-shrink-0 active:scale-95 transition-transform"
-        >
-          <span className="absolute inset-0 bg-gradient-to-r from-red-600 via-red-700 to-yellow-600 opacity-70 group-hover:opacity-100 transition-opacity duration-300"></span>
-          <div className="relative h-full flex items-center justify-center bg-black px-4 rounded-xl transition-all duration-300 group-hover:bg-opacity-0">
-            <span className="text-white font-semibold flex items-center gap-2">
-              {loading ? (
-                <div className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-              ) : (
-                <>
-                  Map Law
-                  <svg className="w-4 h-4 ml-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                  </svg>
-                </>
-              )}
-            </span>
+      <div className="glass-navy rounded-3xl p-6 sm:p-8 space-y-6">
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="flex-1">
+            <label htmlFor="mapper-query-input" className="sr-only">
+              Enter IPC section or crime name
+            </label>
+            <input
+              id="mapper-query-input"
+              type="text"
+              placeholder="Enter IPC section or crime (e.g., 'IPC 302', '420', or 'Theft')"
+              className="w-full p-4 bg-[#08111F] border border-[#C6A463]/25 rounded-xl text-sm font-mono text-[#FAF8F3] focus:outline-none focus:border-[#C6A463] placeholder:text-[#F7F4EC]/35"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setValidationError("");
+              }}
+              onKeyDown={(e) => e.key === "Enter" && handleMapLaw()}
+            />
           </div>
-        </button>
-      </div>
 
-      {/* Results grid */}
-      {mappingResult && (
-        <div className="animate-in fade-in slide-in-from-bottom-4 duration-700">
-          {mappingResult.error ? (
-            <div className="p-4 bg-red-500/10 border border-red-500/30 rounded-xl text-red-400 font-mono text-center">
-              SYSTEM ERROR: {mappingResult.error}
-            </div>
-          ) : (
-            <div className="space-y-6">
-              
-              {/* Top summary card */}
-              <div className="p-6 bg-gradient-to-br from-red-900/10 to-red-600/10 border border-red-600/20 rounded-2xl relative overflow-hidden">
-                <div className="absolute top-0 right-0 p-4 opacity-10">
-                  <svg className="w-32 h-32" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2" />
-                  </svg>
-                </div>
-                
-                <p className="text-[#ecb31c] text-sm font-semibold tracking-wider uppercase mb-1">Identified Offense</p>
-                <h3 className="text-3xl font-bold text-white mb-2">{mappingResult.crimeName}</h3>
-                <p className="text-white/70">{mappingResult.punishment}</p>
-              </div>
-
-              {/* Comparative mapping cards */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 relative">
-                
-                {/* Visual connector line for large screens */}
-                <div className="hidden md:block absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-8 border-t-2 border-dashed border-white/20 z-0"></div>
-                <div className="hidden md:flex absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black border border-white/20 items-center justify-center z-10 text-white/50">
-                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                  </svg>
-                </div>
-
-                {/* Legacy IPC Card */}
-                <div className="p-6 bg-black/40 border border-white/10 rounded-2xl relative">
-                  <div className="absolute top-4 right-4 text-xs font-bold text-gray-500 bg-gray-800 px-2 py-1 rounded">LEGACY ID</div>
-                  <p className="text-gray-500 text-sm font-semibold tracking-wider uppercase mb-2">Indian Penal Code</p>
-                  <div className="text-4xl font-mono text-gray-400">{mappingResult.ipcSection}</div>
-                </div>
-
-                {/* Modern BNS Card */}
-                <div className="p-6 bg-red-950/20 border border-red-600/40 rounded-2xl relative shadow-[0_0_30px_rgba(242,28,28,0.1)]">
-                  <div className="absolute top-0 right-0 w-2 h-full bg-gradient-to-b from-red-600 to-yellow-600 rounded-r-2xl"></div>
-                  <div className="absolute top-4 right-6 text-xs font-bold text-yellow-500 bg-yellow-600/10 border border-yellow-600/20 px-2 py-1 rounded animate-pulse">ACTIVE ID</div>
-                  <p className="text-red-500 text-sm font-semibold tracking-wider uppercase mb-2">Bharatiya Nyaya Sanhita</p>
-                  <div className="text-4xl font-mono text-white">{mappingResult.bnsSection}</div>
-                </div>
-              </div>
-
-              {/* Analysis/Difference Section */}
-              <div className="mt-6 p-6 bg-black/80 border border-yellow-600/20 rounded-2xl">
-                <div className="flex items-center gap-3 mb-3">
-                  <div className="p-1.5 bg-yellow-600/20 rounded-md">
-                    <svg className="w-5 h-5 text-yellow-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-                    </svg>
-                  </div>
-                  <h4 className="text-lg font-semibold text-red-500">Constitutional Modification Analysis</h4>
-                </div>
-                <p className="text-white/80 leading-relaxed text-sm">
-                  {mappingResult.difference}
-                </p>
-              </div>
-
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={handleMapLaw}
+            disabled={loading}
+            className="px-7 py-4 rounded-xl bg-[#C6A463] hover:bg-[#DFC792] disabled:opacity-50 text-[#08111F] text-xs font-bold uppercase tracking-wider transition-colors inline-flex items-center justify-center gap-2 shrink-0"
+          >
+            <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
+            <span>{loading ? "Mapping..." : "Map Statute"}</span>
+          </button>
         </div>
-      )}
+
+        <div className="flex flex-wrap gap-2">
+          {["IPC 302", "IPC 379", "IPC 420", "IPC 498A", "IPC 120B"].map((sample) => (
+            <button
+              type="button"
+              key={sample}
+              onClick={() => setQuery(sample)}
+              className="px-3 py-1 rounded-full bg-[#08111F] border border-[#C6A463]/20 hover:border-[#C6A463]/60 text-[11px] font-mono text-[#F7F4EC]/75 hover:text-[#DFC792] transition-colors"
+            >
+              {sample}
+            </button>
+          ))}
+        </div>
+
+        {validationError && <ErrorState title="Query Required" message={validationError} />}
+
+        {loading && (
+          <LoadingState
+            title="Resolving IPC → BNS Mapping"
+            subtitle="Cross-referencing BNS 2023 statutory schedule and FAISS records..."
+          />
+        )}
+
+        {!loading && !mappingResult && !validationError && (
+          <EmptyState
+            icon={<Scale className="w-5 h-5" aria-hidden="true" />}
+            title="Enter a Legacy IPC Section or Offence"
+            description="Compare legacy Indian Penal Code clauses against their modern Bharatiya Nyaya Sanhita 2023 counterparts."
+          />
+        )}
+
+        {mappingResult && !loading && (
+          <div className="space-y-5 pt-2">
+            {mappingResult.error ? (
+              <ErrorState message={mappingResult.error} onRetry={handleMapLaw} />
+            ) : (
+              <>
+                <div className="p-6 rounded-2xl bg-[#08111F] border border-[#C6A463]/30 space-y-2">
+                  <div className="text-[11px] font-mono uppercase tracking-widest text-[#C6A463]">
+                    Identified Offence
+                  </div>
+                  <h2 className="font-serif-display text-3xl font-bold text-[#FAF8F3]">
+                    {mappingResult.crimeName}
+                  </h2>
+                  <p className="text-sm text-[#F7F4EC]/75">{mappingResult.punishment}</p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 relative">
+                  <div className="p-6 rounded-2xl bg-[#08111F]/70 border border-white/10 space-y-2">
+                    <div className="text-[10px] font-mono uppercase tracking-widest text-[#F7F4EC]/50">
+                      Legacy Code · IPC 1860
+                    </div>
+                    <div className="text-3xl font-mono font-bold text-[#F7F4EC]/75">
+                      {mappingResult.ipcSection}
+                    </div>
+                  </div>
+
+                  <div className="hidden md:flex absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#08111F] border border-[#C6A463]/50 items-center justify-center text-[#C6A463] z-10">
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </div>
+
+                  <div className="p-6 rounded-2xl bg-[#13233B]/70 border border-[#C6A463]/45 space-y-2">
+                    <div className="text-[10px] font-mono uppercase tracking-widest text-[#DFC792]">
+                      Active Code · BNS 2023
+                    </div>
+                    <div className="text-3xl font-mono font-bold text-[#FAF8F3]">
+                      {mappingResult.bnsSection}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-6 rounded-2xl bg-[#08111F] border border-[#C6A463]/20 space-y-2">
+                  <h3 className="text-xs font-mono uppercase tracking-widest text-[#C6A463]">
+                    Statutory Modification Analysis
+                  </h3>
+                  <p className="text-sm text-[#F7F4EC]/80 leading-relaxed">
+                    {mappingResult.difference}
+                  </p>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

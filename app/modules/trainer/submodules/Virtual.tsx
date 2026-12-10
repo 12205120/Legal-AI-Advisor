@@ -2,15 +2,46 @@
 import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
+import {
+  Archive,
+  Camera,
+  CameraOff,
+  Copy,
+  Gavel,
+  LogOut,
+  Mail,
+  Mic,
+  MicOff,
+  Scale,
+  Send,
+  Users,
+  X,
+} from "lucide-react";
 import { getBailApplications, BailApplication } from "../../../lib/bail_store";
-import { LegalService, ArgumentAnalysis, getBackendUrl, getBackendWsUrl } from "../../../lib/legal_service";
+import {
+  LegalService,
+  ArgumentAnalysis,
+  getBackendUrl,
+  getBackendWsUrl,
+} from "../../../lib/legal_service";
 import VRMAvatar from "../../../components/ui/VRMAvatar";
+import { EmptyState, ErrorState, LoadingState } from "../../../components/ui/StateDisplay";
+
+interface SpeechRec {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  start: () => void;
+  stop: () => void;
+  onresult: ((event: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+  onerror: (() => void) | null;
+}
 
 export default function Virtual() {
   const searchParams = useSearchParams();
   const initialSession = searchParams.get("session");
   const urlRole = searchParams.get("role");
-  
+
   // Pre-court setup states
   const [sessionId, setSessionId] = useState(initialSession || "");
   const [setupPhase, setSetupPhase] = useState(!initialSession);
@@ -21,7 +52,10 @@ export default function Virtual() {
 
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [inviteLink, setInviteLink] = useState("");
-  
+  const [inviteRecipient, setInviteRecipient] = useState("");
+  const [inviteFeedback, setInviteFeedback] = useState("");
+  const [copiedInvite, setCopiedInvite] = useState(false);
+
   const hasAutoStarted = useRef(false);
 
   useEffect(() => {
@@ -30,33 +64,25 @@ export default function Virtual() {
     }
   }, []);
 
-  useEffect(() => {
-    if (initialSession && !hasAutoStarted.current) {
-      hasAutoStarted.current = true;
-      // Wait for layout mount
-      setTimeout(() => startCourtSession(), 500);
-    }
-  }, [initialSession]);
-
   // In-court states
   const [cameraOn, setCameraOn] = useState(false);
   const [micOn, setMicOn] = useState(false);
   const [scenario, setScenario] = useState("Awaiting case scenario...");
   const [transcript, setTranscript] = useState<{ role: string; text: string }[]>([]);
   const [saraVideoUrl, setSaraVideoUrl] = useState("");
-  const [saraAudioUrl, setSaraAudioUrl] = useState("");
   const [userMessage, setUserMessage] = useState("");
   const [isLoadingScenario, setIsLoadingScenario] = useState(false);
   const [showSubtitles, setShowSubtitles] = useState(true);
   const [isAvatarTalking, setIsAvatarTalking] = useState(false);
   const [liveSubtitleText, setLiveSubtitleText] = useState("");
   const [fullPendingText, setFullPendingText] = useState("");
+  const [courtNotice, setCourtNotice] = useState("");
 
   // Bail presentation
   const [showBailPanel, setShowBailPanel] = useState(false);
   const [savedBails, setSavedBails] = useState<BailApplication[]>([]);
   const [presentingBailId, setPresentingBailId] = useState<string | null>(null);
-  
+
   // Analysis
   const [analysis, setAnalysis] = useState<ArgumentAnalysis | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -64,7 +90,7 @@ export default function Virtual() {
   const wsRef = useRef<WebSocket | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const recognitionRef = useRef<any>(null);
+  const recognitionRef = useRef<SpeechRec | null>(null);
   const saraAudioRef = useRef<HTMLAudioElement | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -74,19 +100,16 @@ export default function Virtual() {
     let i = 0;
     const chars = fullPendingText.split("");
     setLiveSubtitleText("");
-    
-    // Average speaking rate: audio length roughly correlates to text. 
-    // About 25-40ms per character is standard TTS speed.
     setIsAvatarTalking(true);
     const interval = setInterval(() => {
       if (i < chars.length) {
-        setLiveSubtitleText(prev => prev + chars[i]);
+        setLiveSubtitleText((prev) => prev + chars[i]);
         i++;
       } else {
         clearInterval(interval);
         setIsAvatarTalking(false);
       }
-    }, 45); // Adjust for audio sync
+    }, 45);
     return () => clearInterval(interval);
   }, [fullPendingText]);
 
@@ -94,15 +117,29 @@ export default function Virtual() {
     if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
-      
+
       const setVoiceAndSpeak = () => {
         const voices = window.speechSynthesis.getVoices();
-        // Prioritize Indian Female voices, then other Female voices for a sweet tone
-        utterance.voice = voices.find(v => (v.lang.includes("en-IN") || v.lang.includes("hi-IN")) && (v.name.includes("Female") || v.name.includes("Heera") || v.name.includes("Neerja") || v.name.includes("Kajal"))) 
-          || voices.find(v => v.name.includes("Female") || v.name.includes("female") || v.name.includes("Samantha") || v.name.includes("Zira")) 
-          || voices[0] || null;
-        utterance.pitch = 1.3; // Higher pitch for sweeter voice
-        utterance.rate = 0.95; // Slightly slower for clarity
+        utterance.voice =
+          voices.find(
+            (v) =>
+              (v.lang.includes("en-IN") || v.lang.includes("hi-IN")) &&
+              (v.name.includes("Female") ||
+                v.name.includes("Heera") ||
+                v.name.includes("Neerja") ||
+                v.name.includes("Kajal"))
+          ) ||
+          voices.find(
+            (v) =>
+              v.name.includes("Female") ||
+              v.name.includes("female") ||
+              v.name.includes("Samantha") ||
+              v.name.includes("Zira")
+          ) ||
+          voices[0] ||
+          null;
+        utterance.pitch = 1.15;
+        utterance.rate = 0.96;
         utterance.onstart = () => setFullPendingText(text);
         utterance.onend = () => setIsAvatarTalking(false);
         utterance.onerror = () => setIsAvatarTalking(false);
@@ -114,6 +151,8 @@ export default function Virtual() {
       } else {
         setVoiceAndSpeak();
       }
+    } else {
+      setFullPendingText(text);
     }
   };
 
@@ -128,40 +167,27 @@ export default function Virtual() {
     "CONTRACT & PROPERTY LAW",
   ];
 
-  // Auto-scroll transcript
   useEffect(() => {
     transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [transcript]);
 
-  const handleEnterCourt = () => {
-    const activeSessionId = sessionId || `session_${Math.random().toString(36).substring(2, 9)}`;
-    if (!sessionId) setSessionId(activeSessionId);
-
-    if (opponent === "Human" || judge === "Human") {
-      const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3005";
-      setInviteLink(`${origin}/?session=${activeSessionId}&mode=court`);
-      setShowLinkModal(true);
-    } else {
-      startCourtSession(activeSessionId);
-    }
-  };
-
   const startCourtSession = async (overrideSessionId?: string) => {
     setShowLinkModal(false);
     setSetupPhase(false);
-
-    // Load bail vault
+    setCourtNotice("");
     setSavedBails(getBailApplications());
 
-    // Setup Web Speech API
-    const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (SpeechRecognition) {
-      const recognition = new SpeechRecognition();
+    const win = window as unknown as {
+      SpeechRecognition?: new () => SpeechRec;
+      webkitSpeechRecognition?: new () => SpeechRec;
+    };
+    const SpeechRecognitionCtor = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (SpeechRecognitionCtor) {
+      const recognition = new SpeechRecognitionCtor();
       recognition.continuous = true;
       recognition.interimResults = true;
       recognition.lang = "en-IN";
-      recognition.onresult = (event: any) => {
+      recognition.onresult = (event) => {
         let finalTranscript = "";
         for (let i = event.resultIndex; i < event.results.length; ++i) {
           if (event.results[i].isFinal) {
@@ -184,82 +210,102 @@ export default function Virtual() {
       },
     ]);
 
-    // Connect WebSocket
     const wsUrl = getBackendWsUrl();
-
-    // Generate new session if not joining one
-    const activeSessionId = overrideSessionId || sessionId || `session_${Math.random().toString(36).substring(2, 9)}`;
+    const activeSessionId =
+      overrideSessionId || sessionId || `session_${Math.random().toString(36).substring(2, 9)}`;
     if (!sessionId) setSessionId(activeSessionId);
 
-    const ws = new WebSocket(`${wsUrl}/ws/legal_debate/${activeSessionId}`);
-    ws.onopen = () => {
-      ws.send(
-        JSON.stringify({ setup: true, scenario, role })
-      );
-    };
-    ws.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        if (data.message) {
-          const senderLabel = data.sender_role || (role === "Accused" ? "Public Prosecutor" : "Defense Counsel");
-          setTranscript((prev) => [...prev, { role: senderLabel, text: data.message }]);
-          speakOffline(data.message);
-        } else if (data.query) {
-          // P2P Human Broadcast incoming
-          const senderLabel = data.role || (role === "Accused" ? "Public Prosecutor" : "Defense Counsel");
-          setTranscript((prev) => [...prev, { role: senderLabel, text: data.query }]);
-          speakOffline(data.query);
+    try {
+      const ws = new WebSocket(`${wsUrl}/ws/legal_debate/${activeSessionId}`);
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ setup: true, scenario, role }));
+      };
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.message) {
+            const senderLabel =
+              data.sender_role || (role === "Accused" ? "Public Prosecutor" : "Defense Counsel");
+            setTranscript((prev) => [...prev, { role: senderLabel, text: data.message }]);
+            speakOffline(data.message);
+          } else if (data.query) {
+            const senderLabel =
+              data.role || (role === "Accused" ? "Public Prosecutor" : "Defense Counsel");
+            setTranscript((prev) => [...prev, { role: senderLabel, text: data.query }]);
+            speakOffline(data.query);
+          }
+          if (data.url) setSaraVideoUrl(data.url);
+        } catch (err) {
+          console.error(err);
         }
-        if (data.url) setSaraVideoUrl(data.url);
-        // We purposefully ignore data.audio_url here so we ALWAYS use the local browser TTS (sweet lady voice)
-      } catch (err) {
-        console.error(err);
-      }
-    };
-    wsRef.current = ws;
+      };
+      wsRef.current = ws;
+    } catch {
+      setCourtNotice("WebSocket room unavailable; continuing with local courtroom simulation.");
+    }
+  };
+
+  useEffect(() => {
+    if (initialSession && !hasAutoStarted.current) {
+      hasAutoStarted.current = true;
+      setTimeout(() => startCourtSession(initialSession), 350);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialSession]);
+
+  const handleEnterCourt = () => {
+    const activeSessionId = sessionId || `session_${Math.random().toString(36).substring(2, 9)}`;
+    if (!sessionId) setSessionId(activeSessionId);
+
+    if (opponent === "Human" || judge === "Human") {
+      const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3005";
+      setInviteLink(`${origin}/?session=${activeSessionId}&mode=court`);
+      setInviteFeedback("");
+      setShowLinkModal(true);
+    } else {
+      startCourtSession(activeSessionId);
+    }
   };
 
   useEffect(() => {
     return () => {
       wsRef.current?.close();
       streamRef.current?.getTracks().forEach((t) => t.stop());
-      try { recognitionRef.current?.stop(); } catch (_) {}
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // Ignore cleanup errors
+      }
     };
   }, []);
 
-  // Fetch Scenario on Law Change (fix: reads summary from ScenarioData)
+  // Fetch Scenario on Law Change
   useEffect(() => {
     if (!setupPhase) return;
     const fetchScenario = async () => {
       setIsLoadingScenario(true);
-      setScenario("Generating scenario...");
+      setScenario("Generating case brief...");
       try {
-        const res = await fetch(
-          `${getBackendUrl()}/generate_scenario`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ law: selectedLaw }),
-          }
-        );
+        const res = await fetch(`${getBackendUrl()}/generate_scenario`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ law: selectedLaw }),
+        });
         if (!res.ok) throw new Error("Backend unavailable");
         const data = await res.json();
-        // Backend returns ScenarioData object — build a readable scenario string
         if (data.summary) {
           setScenario(
             `${data.caseTitle ? data.caseTitle + " · " : ""}${data.summary}${
               data.prosecution ? "\n\nProsecution: " + data.prosecution : ""
             }${data.defense ? "\nDefense: " + data.defense : ""}`
           );
-        } else if (data.error) {
-          throw new Error(data.error);
         } else {
-          throw new Error("Scenario generation failed");
+          throw new Error(data.error || "Scenario generation failed");
         }
       } catch {
         setScenario(
           `In re: Contested Dispute under ${selectedLaw} — Bench Simulation.\n` +
-          `Facts: A dispute has been placed before the Court involving statutory compliance, admissibility of electronic records under BSA Section 63, and procedural safeguards under BNSS 2023. Counsel may proceed with opening submissions.`
+            `Facts: A dispute has been placed before the Court involving statutory compliance, admissibility of electronic records under BSA Section 63, and procedural safeguards under BNSS 2023. Counsel may proceed with opening submissions.`
         );
       }
       setIsLoadingScenario(false);
@@ -267,14 +313,12 @@ export default function Virtual() {
     fetchScenario();
   }, [selectedLaw, setupPhase]);
 
-  // Keep WebSocket room context synchronized if scenario updates after joining
   useEffect(() => {
     if (!setupPhase && wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ setup: true, scenario, role }));
     }
   }, [scenario, role, setupPhase]);
 
-  // Camera toggle
   useEffect(() => {
     if (cameraOn) {
       navigator.mediaDevices
@@ -285,7 +329,7 @@ export default function Virtual() {
         })
         .catch(() => {
           setCameraOn(false);
-          alert("Could not access camera.");
+          setCourtNotice("Camera access denied or unavailable in this browser.");
         });
     } else {
       streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -293,12 +337,19 @@ export default function Virtual() {
     }
   }, [cameraOn]);
 
-  // Mic toggle
   useEffect(() => {
     if (micOn && recognitionRef.current) {
-      try { recognitionRef.current.start(); } catch (_) {}
+      try {
+        recognitionRef.current.start();
+      } catch {
+        // Ignore already-started errors
+      }
     } else if (!micOn && recognitionRef.current) {
-      try { recognitionRef.current.stop(); } catch (_) {}
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // Ignore stop errors
+      }
     }
   }, [micOn]);
 
@@ -306,84 +357,105 @@ export default function Virtual() {
     if (!userMessage.trim()) return;
     setTranscript((prev) => [...prev, { role: "YOU", text: userMessage }]);
     if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ query: userMessage, role: role, opponent: opponent }));
+      wsRef.current.send(JSON.stringify({ query: userMessage, role, opponent }));
     } else {
       const opponentLabel = role === "Accused" ? "Public Prosecutor" : "Defense Counsel";
       const localReply = `Milord, I formally object to my learned friend's submission. Under ${selectedLaw}, the evidentiary burden under BSA Section 63 and BNSS procedural safeguards has not been satisfied.`;
       setTimeout(() => {
-        setTranscript(prev => [...prev, { role: opponentLabel, text: localReply }]);
+        setTranscript((prev) => [...prev, { role: opponentLabel, text: localReply }]);
         speakOffline(localReply);
-      }, 1200);
+      }, 1000);
       setTimeout(() => {
         const judgeMsg = `Objection noted. Counsel, anchor your next submission to the facts outlined in the ${selectedLaw} record.`;
-        setTranscript(prev => [...prev, { role: judge, text: judgeMsg }]);
-      }, 4500);
+        setTranscript((prev) => [...prev, { role: judge, text: judgeMsg }]);
+      }, 3600);
     }
     setUserMessage("");
   };
 
-  // Present bail application in court
   const presentBail = (bail: BailApplication) => {
-    const bailText = `[FORMAL BAIL APPLICATION SUBMITTED]\nApplicant: ${bail.applicantName} | ${bail.bailType}\n\n${bail.draftTemplate}`;
     setTranscript((prev) => [
       ...prev,
-      { role: "YOU", text: `🗄 PRESENTING BAIL APPLICATION for ${bail.applicantName} (${bail.bailType})` },
+      { role: "YOU", text: `Presenting Bail Application for ${bail.applicantName} (${bail.bailType})` },
     ]);
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(
         JSON.stringify({
-          query: `I am formally presenting a bail application to the court:\n${bail.reason}\n\nThe full bail application has been filed under ${bail.bailType}. Grounds include: ${bail.caseDescription.substring(0, 200)}. Please respond as ${role === "Accused" ? "Public Prosecutor opposing this bail" : "Defense Counsel supporting this bail"}.`,
+          query: `I am formally presenting a bail application to the court:\n${bail.reason}\n\nThe full bail application has been filed under ${bail.bailType}. Grounds include: ${bail.caseDescription.substring(0, 200)}. Please respond as ${
+            role === "Accused" ? "Public Prosecutor opposing this bail" : "Defense Counsel supporting this bail"
+          }.`,
         })
       );
     } else {
       const opponentLabel = role === "Accused" ? "Public Prosecutor" : "Defense Counsel";
-      const localReply = "Milord, we oppose this bail application unless strict conditions and sureties under BNSS Section 480 are imposed.";
+      const localReply =
+        "Milord, we oppose this bail application unless strict conditions and sureties under BNSS Section 480 are imposed.";
       setTimeout(() => {
-        setTranscript(prev => [...prev, { role: opponentLabel, text: localReply }]);
+        setTranscript((prev) => [...prev, { role: opponentLabel, text: localReply }]);
         speakOffline(localReply);
-      }, 1200);
+      }, 1000);
       setTimeout(() => {
-        const judgeMsg = "Bail application taken on record. Conditional relief may be considered subject to BNSS Section 480/482 compliance.";
-        setTranscript(prev => [...prev, { role: judge, text: judgeMsg }]);
-      }, 4500);
+        const judgeMsg =
+          "Bail application taken on record. Conditional relief may be considered subject to BNSS Section 480/482 compliance.";
+        setTranscript((prev) => [...prev, { role: judge, text: judgeMsg }]);
+      }, 3600);
     }
     setPresentingBailId(bail.id);
     setShowBailPanel(false);
   };
 
   const runJudicialAnalysis = async () => {
-    const pros = transcript.filter(t => t.role.includes("Prosecutor") || (role === "Victim" && t.role === "YOU")).map(t => t.text).join("\n");
-    const def = transcript.filter(t => t.role.includes("Defense") || (role === "Accused" && t.role === "YOU")).map(t => t.text).join("\n");
-    
+    const pros = transcript
+      .filter((t) => t.role.includes("Prosecutor") || (role === "Victim" && t.role === "YOU"))
+      .map((t) => t.text)
+      .join("\n");
+    const def = transcript
+      .filter((t) => t.role.includes("Defense") || (role === "Accused" && t.role === "YOU"))
+      .map((t) => t.text)
+      .join("\n");
+
     setIsAnalyzing(true);
     try {
       const result = await LegalService.analyzeArguments(pros, def, scenario);
-      setAnalysis(result);
-    } catch (e) {
-      console.error(e);
+      if (result) {
+        setAnalysis(result);
+      } else {
+        setCourtNotice("Could not fetch bench analysis from the backend engine.");
+      }
+    } catch {
+      setCourtNotice("Bench analysis request encountered an error.");
     } finally {
       setIsAnalyzing(false);
     }
   };
 
-  // ── SETUP PHASE ──────────────────────────────────────────────────────
+  // ── SETUP PHASE ──
   if (setupPhase) {
     return (
-      <div className="flex items-center justify-center h-full py-8">
-        <div className="bg-black/60 border border-red-500/30 p-10 rounded-3xl w-full max-w-2xl backdrop-blur-xl shadow-[0_0_50px_rgba(242,28,28,0.1)]">
-          <h2 className="text-3xl text-red-500 mb-8 text-center tracking-[0.2em] font-black uppercase">
-            SUPREME COURT SETUP
-          </h2>
+      <div className="flex items-center justify-center py-4 animate-in">
+        <div className="glass-navy rounded-3xl p-6 sm:p-10 w-full max-w-2xl space-y-6">
+          <div className="text-center space-y-1.5">
+            <div className="text-[11px] font-mono uppercase tracking-[0.22em] text-[#C6A463]">
+              BNSS Advocacy Bench · Session Setup
+            </div>
+            <h2 className="font-serif-display text-3xl sm:text-4xl font-bold text-[#FAF8F3]">
+              Configure Virtual Courtroom
+            </h2>
+          </div>
 
-          <div className="space-y-6">
-            <div>
-              <label className="text-xs text-cyan-500 tracking-widest uppercase mb-2 block">
-                Select Law Focus
+          <div className="space-y-5">
+            <div className="space-y-2">
+              <label
+                htmlFor="virtual-law-select"
+                className="block text-xs font-mono uppercase tracking-wider text-[#C6A463]"
+              >
+                Statutory Law Focus
               </label>
               <select
+                id="virtual-law-select"
                 value={selectedLaw}
                 onChange={(e) => setSelectedLaw(e.target.value)}
-                className="w-full bg-black/50 border border-white/10 rounded-xl p-4 text-white hover:border-cyan-500/50 transition-colors focus:outline-none"
+                className="w-full bg-[#08111F] border border-[#C6A463]/25 rounded-xl p-3.5 text-sm text-[#FAF8F3] focus:outline-none focus:border-[#C6A463]"
               >
                 {indianLaws.map((l) => (
                   <option key={l} value={l}>
@@ -393,40 +465,38 @@ export default function Virtual() {
               </select>
             </div>
 
-            {/* Scenario Preview */}
-            <div className="bg-black/40 border border-red-500/30 rounded-xl p-4">
-              <label className="text-[10px] text-red-500 tracking-widest uppercase mb-2 block font-bold flex items-center justify-between">
-                <span>Case Scenario (Auto-Generated)</span>
-                {isLoadingScenario && (
-                  <span className="text-red-400/50 flex items-center gap-1">
-                    <span className="w-2 h-2 bg-red-400 rounded-full animate-pulse inline-block" />
-                    Generating...
-                  </span>
-                )}
-              </label>
-              <div
-                className={`text-sm text-white/80 leading-relaxed font-serif max-h-32 overflow-y-auto pr-2 whitespace-pre-line ${
-                  isLoadingScenario ? "animate-pulse opacity-50" : ""
-                }`}
-              >
-                {scenario}
+            <div className="bg-[#08111F] border border-[#C6A463]/25 rounded-2xl p-4 space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-[#C6A463]">
+                <span>Case Brief Preview</span>
+                {isLoadingScenario && <span className="animate-pulse">Loading brief...</span>}
               </div>
+              {isLoadingScenario ? (
+                <LoadingState
+                  title="Preparing Courtroom Scenario"
+                  subtitle="Retrieving statutory context and factual brief..."
+                />
+              ) : (
+                <div className="text-xs sm:text-sm text-[#F7F4EC]/80 leading-relaxed max-h-36 overflow-y-auto pr-2 whitespace-pre-line">
+                  {scenario}
+                </div>
+              )}
             </div>
 
-            <div className="grid grid-cols-2 gap-6">
-              <div>
-                <label className="text-xs text-red-500 tracking-widest uppercase mb-2 block">
-                  Your Role
-                </label>
-                <div className="flex rounded-xl overflow-hidden border border-white/10">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <div className="text-xs font-mono uppercase tracking-wider text-[#C6A463]">
+                  Your Counsel Role
+                </div>
+                <div className="flex rounded-xl overflow-hidden border border-[#C6A463]/25">
                   {["Victim", "Accused"].map((r) => (
                     <button
+                      type="button"
                       key={r}
                       onClick={() => setRole(r)}
-                      className={`flex-1 p-3 text-sm transition-colors ${
+                      className={`flex-1 py-3 text-xs font-semibold transition-colors ${
                         role === r
-                          ? "bg-red-500/20 text-red-300"
-                          : "bg-black/50 text-white/50 hover:bg-white/5"
+                          ? "bg-[#C6A463] text-[#08111F]"
+                          : "bg-[#08111F] text-[#F7F4EC]/70 hover:bg-[#13233B]"
                       }`}
                     >
                       {r}
@@ -434,19 +504,21 @@ export default function Virtual() {
                   ))}
                 </div>
               </div>
-              <div>
-                <label className="text-xs text-cyan-500 tracking-widest uppercase mb-2 block">
+
+              <div className="space-y-2">
+                <div className="text-xs font-mono uppercase tracking-wider text-[#C6A463]">
                   Opposing Counsel
-                </label>
-                <div className="flex rounded-xl overflow-hidden border border-white/10">
+                </div>
+                <div className="flex rounded-xl overflow-hidden border border-[#C6A463]/25">
                   {["AI Sara", "Human"].map((o) => (
                     <button
+                      type="button"
                       key={o}
                       onClick={() => setOpponent(o)}
-                      className={`flex-1 p-3 text-sm transition-colors ${
+                      className={`flex-1 py-3 text-xs font-semibold transition-colors ${
                         opponent === o
-                          ? "bg-purple-500/20 text-purple-300"
-                          : "bg-black/50 text-white/50 hover:bg-white/5"
+                          ? "bg-[#C6A463] text-[#08111F]"
+                          : "bg-[#08111F] text-[#F7F4EC]/70 hover:bg-[#13233B]"
                       }`}
                     >
                       {o}
@@ -456,19 +528,20 @@ export default function Virtual() {
               </div>
             </div>
 
-            <div>
-              <label className="text-xs text-cyan-500 tracking-widest uppercase mb-2 block">
-                Honorable Judge
-              </label>
-              <div className="flex rounded-xl overflow-hidden border border-white/10">
+            <div className="space-y-2">
+              <div className="text-xs font-mono uppercase tracking-wider text-[#C6A463]">
+                Presiding Judge
+              </div>
+              <div className="flex rounded-xl overflow-hidden border border-[#C6A463]/25">
                 {["AI Judge", "Human"].map((j) => (
                   <button
+                    type="button"
                     key={j}
                     onClick={() => setJudge(j)}
-                    className={`flex-1 p-3 text-sm transition-colors ${
+                    className={`flex-1 py-3 text-xs font-semibold transition-colors ${
                       judge === j
-                        ? "bg-orange-500/20 text-orange-300"
-                        : "bg-black/50 text-white/50 hover:bg-white/5"
+                        ? "bg-[#C6A463] text-[#08111F]"
+                        : "bg-[#08111F] text-[#F7F4EC]/70 hover:bg-[#13233B]"
                     }`}
                   >
                     {j}
@@ -478,10 +551,12 @@ export default function Virtual() {
             </div>
 
             <button
+              type="button"
               onClick={handleEnterCourt}
-              className="w-full mt-4 py-4 bg-red-500/10 hover:bg-red-500/20 border border-red-500/50 rounded-xl text-red-400 font-bold tracking-[0.2em] uppercase transition-all shadow-[0_0_20px_rgba(242,28,28,0.1)]"
+              className="w-full py-4 rounded-xl bg-[#C6A463] hover:bg-[#DFC792] text-[#08111F] text-xs font-bold uppercase tracking-wider transition-colors inline-flex items-center justify-center gap-2"
             >
-              ⚖ Enter BNSS Courtroom
+              <Scale className="w-4 h-4" aria-hidden="true" />
+              Enter BNSS Courtroom
             </button>
           </div>
         </div>
@@ -495,75 +570,108 @@ export default function Virtual() {
               exit={{ opacity: 0 }}
               className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm px-4"
             >
-              <div className="bg-slate-900 border border-cyan-500/30 p-8 rounded-2xl max-w-md w-full text-center">
-                <h3 className="text-xl text-cyan-400 mb-4 tracking-wider">
-                  Invite Participants
-                </h3>
-                <p className="text-white/70 text-sm mb-6">
-                  Share this link or send an email invite to human participants.
+              <div className="glass-navy rounded-3xl p-7 max-w-md w-full space-y-5">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-serif-display text-2xl font-bold text-[#FAF8F3]">
+                    Invite Courtroom Participants
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowLinkModal(false)}
+                    aria-label="Close invite modal"
+                    className="p-1.5 rounded-lg text-[#F7F4EC]/60 hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <p className="text-xs text-[#F7F4EC]/70 leading-relaxed">
+                  Share the session link directly or dispatch an email invitation to human peers.
                 </p>
 
-                <div className="space-y-4 mb-6 text-left">
-                  <div className="bg-black/40 p-3 rounded-xl border border-white/5">
-                    <label className="text-[10px] text-cyan-500 tracking-widest uppercase mb-2 block font-bold">1. Share Direct Link</label>
+                <div className="space-y-4">
+                  <div className="p-3.5 rounded-xl bg-[#08111F] border border-[#C6A463]/25 space-y-2">
+                    <div className="text-[10px] font-mono uppercase tracking-wider text-[#C6A463]">
+                      1. Direct Session Link
+                    </div>
                     <div className="flex gap-2">
-                      <div className="bg-black/50 p-2 rounded-lg flex-1 border border-white/10 text-cyan-300 text-xs truncate select-all">
-                        {inviteLink || `${typeof window !== "undefined" ? window.location.origin : ""}/?session=${sessionId || "pending"}&mode=court`}
+                      <div className="bg-[#060D18] p-2 rounded-lg flex-1 border border-white/10 text-[#DFC792] text-xs truncate select-all">
+                        {inviteLink}
                       </div>
                       <button
-                        onClick={() => navigator.clipboard.writeText(inviteLink || `${window.location.origin}/?session=${sessionId || "pending"}&mode=court`)}
-                        className="px-3 py-1 bg-white/5 hover:bg-white/10 border border-white/20 rounded-lg text-white transition-colors text-xs"
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(inviteLink);
+                          setCopiedInvite(true);
+                          setTimeout(() => setCopiedInvite(false), 2000);
+                        }}
+                        className="px-3 py-1.5 rounded-lg border border-[#C6A463]/35 text-xs text-[#FAF8F3] hover:bg-[#13233B] inline-flex items-center gap-1"
                       >
-                        Copy
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                        {copiedInvite ? "Copied" : "Copy"}
                       </button>
                     </div>
                   </div>
 
-                  <div className="bg-black/40 p-3 rounded-xl border border-white/5">
-                    <label className="text-[10px] text-cyan-500 tracking-widest uppercase mb-2 block font-bold">2. Send Email Invite (Email or ID)</label>
+                  <div className="p-3.5 rounded-xl bg-[#08111F] border border-[#C6A463]/25 space-y-2">
+                    <label
+                      htmlFor="lawyer_id_input"
+                      className="block text-[10px] font-mono uppercase tracking-wider text-[#C6A463]"
+                    >
+                      2. Send Email Invite
+                    </label>
                     <div className="flex gap-2">
                       <input
-                        type="text"
-                        placeholder={opponent === "Human" && judge === "Human" ? "Enter Lawyer/Judge Email or ID" : opponent === "Human" ? "Enter Lawyer Email or ID" : "Enter Judge Email or ID"}
-                        className="flex-1 bg-black/50 border border-white/10 rounded-lg px-3 py-1 text-xs text-white focus:outline-none focus:border-cyan-400"
                         id="lawyer_id_input"
+                        type="text"
+                        value={inviteRecipient}
+                        onChange={(e) => setInviteRecipient(e.target.value)}
+                        placeholder="advocate@example.com"
+                        className="flex-1 bg-[#060D18] border border-white/10 rounded-lg px-3 py-2 text-xs text-[#FAF8F3] focus:outline-none focus:border-[#C6A463]"
                       />
                       <button
+                        type="button"
                         onClick={async () => {
-                          const recipient = (document.getElementById("lawyer_id_input") as HTMLInputElement).value.trim();
-                          if (!recipient) {
-                            alert("Please enter a valid email address or ID.");
+                          if (!inviteRecipient.trim()) {
+                            setInviteFeedback("Enter an email address or participant ID first.");
                             return;
                           }
-                          const link = inviteLink || `${window.location.origin}/?session=${sessionId}&mode=court`;
                           try {
                             const res = await fetch("/api/court/invite", {
                               method: "POST",
                               headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({ recipient, inviteLink: link, selectedLaw, sessionId }),
+                              body: JSON.stringify({
+                                recipient: inviteRecipient.trim(),
+                                inviteLink,
+                                selectedLaw,
+                                sessionId,
+                              }),
                             });
                             const data = await res.json();
-                            alert(data.message || data.error || "Invite processed.");
+                            setInviteFeedback(data.message || data.error || "Invite processed.");
                           } catch {
-                            alert("Could not dispatch invite. Copy the direct link above.");
+                            setInviteFeedback("Could not send email. Please copy the link above.");
                           }
                         }}
-                        className="px-3 py-1 bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/50 rounded-lg text-purple-400 transition-colors text-xs font-bold"
+                        className="px-3.5 py-2 rounded-lg bg-[#C6A463]/20 hover:bg-[#C6A463]/35 border border-[#C6A463]/40 text-[#DFC792] text-xs font-semibold inline-flex items-center gap-1"
                       >
-                        Send Mail
+                        <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+                        Send
                       </button>
                     </div>
+                    {inviteFeedback && (
+                      <p className="text-[11px] text-[#DFC792] pt-1">{inviteFeedback}</p>
+                    )}
                   </div>
                 </div>
 
-                <div className="flex gap-4">
-                  <button
-                    onClick={() => startCourtSession(sessionId)}
-                    className="w-full py-3 bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/50 rounded-lg text-cyan-400 transition-colors font-bold tracking-wider"
-                  >
-                    Start Session
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => startCourtSession(sessionId)}
+                  className="w-full py-3.5 rounded-xl bg-[#C6A463] hover:bg-[#DFC792] text-[#08111F] text-xs font-bold uppercase tracking-wider"
+                >
+                  Start Hearing Session
+                </button>
               </div>
             </motion.div>
           )}
@@ -572,79 +680,94 @@ export default function Virtual() {
     );
   }
 
-  // ── IN-COURT PHASE ───────────────────────────────────────────────────
+  // ── IN-COURT PHASE ──
   return (
-    <div className="flex flex-col h-full space-y-4">
-      {/* Hidden audio for Sara's voice */}
+    <div className="flex flex-col space-y-4 animate-in">
       <audio ref={saraAudioRef} className="hidden" />
 
       {/* Header */}
-      <div className="flex justify-between items-center px-6 py-3 bg-black/40 border-b border-white/5 rounded-2xl flex-wrap gap-3">
-        <div className="text-red-500 text-xs tracking-[0.3em] font-bold">LIVE BNSS HEARING</div>
-        <div className="text-orange-400 text-sm tracking-widest uppercase font-semibold">
-          ⚖ {selectedLaw}
+      <div className="glass-navy rounded-2xl px-4 sm:px-6 py-3.5 flex flex-wrap justify-between items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#C6A463] font-semibold">
+            Live BNSS Hearing · {selectedLaw}
+          </span>
         </div>
-        <div className="flex gap-2 items-center">
-          {/* Bail Presentation Button */}
+
+        <div className="flex flex-wrap gap-2 items-center">
           {role !== "Judge" && role !== "Audience" && (
             <button
+              type="button"
               onClick={() => {
                 setSavedBails(getBailApplications());
                 setShowBailPanel(true);
               }}
-              className="flex items-center gap-2 px-4 py-2 bg-red-600/15 hover:bg-red-600/25 border border-red-600/40 rounded-lg text-red-200 text-[10px] sm:text-xs font-bold tracking-widest uppercase transition-all"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#13233B] hover:bg-[#192F4E] border border-[#C6A463]/35 text-[#FAF8F3] text-xs font-semibold"
             >
-              🗄 Present Bail (BNSS)
+              <Archive className="w-3.5 h-3.5 text-[#C6A463]" aria-hidden="true" />
+              Present Bail
               {savedBails.length > 0 && (
-                <span className="w-4 h-4 bg-emerald-500 text-black rounded-full text-[9px] flex items-center justify-center font-black">
+                <span className="px-1.5 py-0.5 rounded-full bg-[#C6A463] text-[#08111F] text-[10px] font-bold">
                   {savedBails.length}
                 </span>
               )}
             </button>
           )}
 
-          {/* Share to Audience Button (Visible to any participant) */}
           {role !== "Audience" && (
             <button
-               onClick={() => {
-                 const audienceLink = `${window.location.origin}/?session=${sessionId || "pending"}&mode=court&role=Audience`;
-                 navigator.clipboard.writeText(audienceLink);
-                 alert(`Public Spectator Link copied to clipboard:\n${audienceLink}\nShare this with the public to watch the case.`);
-               }}
-               className="flex items-center gap-2 px-3 sm:px-4 py-2 bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/40 rounded-lg text-blue-300 text-[10px] sm:text-xs font-bold tracking-widest uppercase transition-all"
+              type="button"
+              onClick={() => {
+                const audienceLink = `${window.location.origin}/?session=${sessionId || "pending"}&mode=court&role=Audience`;
+                navigator.clipboard.writeText(audienceLink);
+                setCourtNotice("Public Spectator link copied to clipboard.");
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#C6A463]/25 bg-[#08111F] hover:border-[#C6A463]/50 text-[#F7F4EC]/80 text-xs font-medium"
             >
-              👥 Public Spectator Link
+              <Users className="w-3.5 h-3.5 text-[#C6A463]" aria-hidden="true" />
+              Spectator Link
             </button>
           )}
 
-            <button
+          <button
+            type="button"
             onClick={() => setShowSubtitles(!showSubtitles)}
-            className={`text-[10px] px-3 py-1.5 rounded border transition-all ${
+            className={`text-[11px] font-mono px-3 py-2 rounded-xl border transition-colors ${
               showSubtitles
-                ? "bg-red-500/20 border-red-500/50 text-red-400"
-                : "bg-white/5 border-white/10 text-white/40"
+                ? "bg-[#C6A463]/20 border-[#C6A463]/50 text-[#DFC792]"
+                : "bg-[#08111F] border-white/10 text-[#F7F4EC]/50"
             }`}
           >
-            {showSubtitles ? "SUBTITLES ON" : "SUBTITLES OFF"}
+            {showSubtitles ? "Subtitles On" : "Subtitles Off"}
           </button>
+
           <button
+            type="button"
             onClick={() => {
               setSetupPhase(true);
               wsRef.current?.close();
               setSaraVideoUrl("");
-              setSaraAudioUrl("");
               setCameraOn(false);
               setMicOn(false);
               setPresentingBailId(null);
               setIsAvatarTalking(false);
               if ("speechSynthesis" in window) window.speechSynthesis.cancel();
             }}
-            className="text-white/40 hover:text-white text-xs px-4 py-2 border border-white/10 rounded-lg transition-all"
+            className="inline-flex items-center gap-1.5 text-xs px-3.5 py-2 rounded-xl border border-rose-400/30 bg-rose-950/20 text-rose-200 hover:bg-rose-950/40"
           >
-            LEAVE COURT
+            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+            Leave Bench
           </button>
         </div>
       </div>
+
+      {courtNotice && (
+        <ErrorState
+          title="Courtroom Notice"
+          message={courtNotice}
+          onRetry={() => setCourtNotice("")}
+        />
+      )}
 
       {/* Bail Panel Drawer */}
       <AnimatePresence>
@@ -653,7 +776,7 @@ export default function Virtual() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-sm"
             onClick={() => setShowBailPanel(false)}
           >
             <motion.div
@@ -661,63 +784,57 @@ export default function Virtual() {
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", stiffness: 300, damping: 30 }}
-              className="w-full max-w-3xl bg-slate-950 border-t border-emerald-500/30 rounded-t-3xl p-8 max-h-[60vh] overflow-y-auto"
+              className="w-full max-w-3xl bg-[#08111F] border-t border-[#C6A463]/35 rounded-t-3xl p-6 sm:p-8 max-h-[65vh] overflow-y-auto"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between mb-6">
-                <h3 className="text-lg font-bold text-red-400 tracking-widest uppercase">
-                  🗄 BNSS Bail Applications Vault
+                <h3 className="font-serif-display text-2xl font-bold text-[#FAF8F3]">
+                  Saved BNSS Bail Petitions
                 </h3>
                 <button
+                  type="button"
                   onClick={() => setShowBailPanel(false)}
-                  className="text-white/40 hover:text-white text-sm px-3 py-1 border border-white/10 rounded-lg"
+                  className="text-xs px-3 py-1.5 rounded-lg border border-[#C6A463]/25 text-[#F7F4EC]/70 hover:text-white"
                 >
                   Close
                 </button>
               </div>
 
               {savedBails.length === 0 ? (
-                <div className="text-center text-white/30 py-12">
-                  <div className="text-5xl mb-4">🗄</div>
-                  <p>No bail applications in vault.</p>
-                  <p className="text-xs mt-2">Go to the Bail tab to generate and save one.</p>
-                </div>
+                <EmptyState
+                  icon={<Archive className="w-5 h-5" aria-hidden="true" />}
+                  title="No Saved Petitions"
+                  description="Draft and save a bail petition in the Bail Drafter module to present it here."
+                />
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {savedBails.map((bail) => (
                     <div
                       key={bail.id}
-                      className={`p-5 rounded-2xl border transition-all cursor-pointer ${
+                      className={`p-5 rounded-2xl border space-y-3 ${
                         presentingBailId === bail.id
-                          ? "border-emerald-400 bg-emerald-500/10"
-                          : "border-white/10 bg-white/5 hover:border-emerald-500/40 hover:bg-emerald-500/5"
+                          ? "border-emerald-400/50 bg-emerald-950/20"
+                          : "border-[#C6A463]/25 bg-[#0D192B]"
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex-1">
-                          <div className="text-emerald-300 font-bold text-sm">{bail.applicantName}</div>
-                          <div className="text-white/50 text-xs mt-1">{bail.bailType}</div>
-                          {bail.charges && (
-                            <div className="text-white/30 text-xs mt-1">Charges: {bail.charges}</div>
-                          )}
-                          <div className="text-white/20 text-xs mt-1">
-                            {new Date(bail.createdAt).toLocaleDateString("en-IN")}
-                          </div>
-                          <p className="text-white/60 text-xs mt-2 leading-relaxed line-clamp-2">
-                            {bail.reason}
-                          </p>
+                      <div>
+                        <div className="font-semibold text-sm text-[#DFC792]">
+                          {bail.applicantName}
                         </div>
+                        <div className="text-xs text-[#F7F4EC]/70 mt-0.5">{bail.bailType}</div>
+                        <p className="text-xs text-[#F7F4EC]/60 mt-2 line-clamp-2">{bail.reason}</p>
                       </div>
                       {presentingBailId === bail.id ? (
-                        <div className="mt-3 px-3 py-1.5 bg-emerald-500/20 text-emerald-300 text-xs rounded-lg text-center font-semibold">
-                          ✓ Presented in Court
+                        <div className="px-3 py-1.5 rounded-lg bg-emerald-950/40 text-emerald-300 text-xs text-center font-semibold">
+                          ✓ Presented to Bench
                         </div>
                       ) : (
                         <button
+                          type="button"
                           onClick={() => presentBail(bail)}
-                          className="mt-3 w-full px-3 py-2 bg-red-600/15 hover:bg-red-600/30 border border-red-600/30 text-red-300 text-xs rounded-lg font-bold tracking-widest uppercase transition-all"
+                          className="w-full py-2.5 rounded-xl bg-[#C6A463] hover:bg-[#DFC792] text-[#08111F] text-xs font-bold uppercase tracking-wider"
                         >
-                          ⚖ Present to Court
+                          Present to Court
                         </button>
                       )}
                     </div>
@@ -730,200 +847,230 @@ export default function Virtual() {
       </AnimatePresence>
 
       {/* Court Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 flex-1 h-[75vh] max-h-[75vh] min-h-[600px] overflow-hidden">
-        {/* LEFT — USER (Hidden for Judge/Audience) */}
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 min-h-[600px] lg:h-[74vh]">
+        {/* LEFT — USER ADVOCATE */}
         {role !== "Judge" && role !== "Audience" && (
-          <div className="col-span-1 bg-slate-900/50 border border-white/10 rounded-3xl overflow-hidden flex flex-col relative shadow-[0_4px_30px_rgba(0,0,0,0.5)] h-full">
-            <div className="absolute top-4 left-4 z-10 bg-black/50 px-3 py-1 rounded-md border border-white/10 backdrop-blur-md">
-              <div className="text-[10px] text-white/50 uppercase tracking-widest">Advocate</div>
-              <div className="text-xs text-white uppercase font-bold">{role}</div>
+          <div className="lg:col-span-1 glass-navy rounded-3xl overflow-hidden flex flex-col min-h-[420px]">
+            <div className="px-4 py-3 border-b border-[#C6A463]/15 flex items-center justify-between">
+              <div>
+                <div className="text-[10px] font-mono uppercase tracking-wider text-[#C6A463]">
+                  Counsel
+                </div>
+                <div className="text-xs font-bold text-[#FAF8F3] uppercase">{role}</div>
+              </div>
+              {cameraOn && (
+                <span className="px-2 py-0.5 rounded-full bg-emerald-950/50 border border-emerald-400/40 text-[10px] font-mono text-emerald-300">
+                  Camera Live
+                </span>
+              )}
             </div>
 
-          <div className="flex-1 bg-black/50 flex items-center justify-center relative min-h-[250px] overflow-hidden">
-            {cameraOn ? (
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                muted
-                className="absolute inset-0 w-full h-full object-cover"
+            <div className="flex-1 bg-[#060D18] flex items-center justify-center relative min-h-[180px] overflow-hidden">
+              {cameraOn ? (
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className="absolute inset-0 w-full h-full object-cover"
+                />
+              ) : (
+                <div className="text-center space-y-2 p-4">
+                  <div className="w-16 h-16 rounded-full border border-[#C6A463]/30 bg-[#0D192B] flex items-center justify-center mx-auto text-[#C6A463]">
+                    <Scale className="w-6 h-6" aria-hidden="true" />
+                  </div>
+                  <div className="text-[11px] text-[#F7F4EC]/50">Camera Off</div>
+                </div>
+              )}
+            </div>
+
+            <div className="p-3 border-t border-[#C6A463]/15 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setCameraOn(!cameraOn)}
+                aria-label={cameraOn ? "Turn off camera" : "Turn on camera"}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl border text-xs font-medium ${
+                  cameraOn
+                    ? "bg-[#C6A463]/20 border-[#C6A463] text-[#DFC792]"
+                    : "bg-[#08111F] border-[#C6A463]/20 text-[#F7F4EC]/70"
+                }`}
+              >
+                {cameraOn ? <Camera className="w-4 h-4" /> : <CameraOff className="w-4 h-4" />}
+                <span>{cameraOn ? "Cam On" : "Cam"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMicOn(!micOn)}
+                aria-label={micOn ? "Stop dictation" : "Start dictation"}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl border text-xs font-medium ${
+                  micOn
+                    ? "bg-[#C6A463]/20 border-[#C6A463] text-[#DFC792]"
+                    : "bg-[#08111F] border-[#C6A463]/20 text-[#F7F4EC]/70"
+                }`}
+              >
+                {micOn ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+                <span>{micOn ? "Listening" : "Dictate"}</span>
+              </button>
+            </div>
+
+            <div className="p-3 pt-0 space-y-2">
+              <label htmlFor="court-submission-input" className="sr-only">
+                Type your courtroom argument
+              </label>
+              <textarea
+                id="court-submission-input"
+                value={userMessage}
+                onChange={(e) => setUserMessage(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage();
+                  }
+                }}
+                placeholder="Type your submission... (Enter to present)"
+                className="w-full bg-[#08111F] border border-[#C6A463]/25 rounded-xl px-3 py-2.5 text-xs sm:text-sm text-[#FAF8F3] focus:outline-none focus:border-[#C6A463] resize-none h-20"
               />
-            ) : (
-              <div className="w-24 h-24 rounded-full border border-white/10 flex items-center justify-center text-4xl text-white/20 bg-black">
-                👤
-              </div>
-            )}
-            {cameraOn && (
-              <div className="absolute top-4 right-4 z-10 flex items-center gap-2 bg-black/50 px-2 py-1 rounded border border-red-500/30">
-                <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-                <div className="text-[10px] text-red-500 font-bold uppercase tracking-widest">LIVE</div>
-              </div>
-            )}
+              <button
+                type="button"
+                onClick={sendMessage}
+                className="w-full py-2.5 rounded-xl bg-[#C6A463] hover:bg-[#DFC792] text-[#08111F] text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1.5"
+              >
+                <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                Present Argument
+              </button>
+            </div>
           </div>
-
-          <div className="p-3 bg-black/40 border-t border-white/5 flex gap-2 justify-center">
-            <button
-              onClick={() => setCameraOn(!cameraOn)}
-              className={`flex-1 flex justify-center py-2.5 rounded-xl transition-all ${
-                cameraOn
-                  ? "bg-cyan-500/20 border-cyan-500/50"
-                  : "bg-white/5 border-white/10 hover:bg-white/10"
-              } border text-lg`}
-            >
-              {cameraOn ? "📸" : "📷"}
-            </button>
-            <button
-              onClick={() => setMicOn(!micOn)}
-              className={`flex-1 flex justify-center py-2.5 rounded-xl transition-all ${
-                micOn
-                  ? "bg-cyan-500/20 border-cyan-500/50"
-                  : "bg-white/5 border-white/10 hover:bg-white/10"
-              } border text-lg`}
-            >
-              {micOn ? "🎙️" : "🔇"}
-            </button>
-          </div>
-
-          <div className="p-3 pt-0 bg-black/40">
-            <textarea
-              value={userMessage}
-              onChange={(e) => setUserMessage(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  sendMessage();
-                }
-              }}
-              placeholder="Type your argument... (Enter to send)"
-              className="w-full bg-black/50 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500 resize-none h-20"
-            />
-            <button
-              onClick={sendMessage}
-              className="w-full mt-1.5 py-2 bg-red-600/20 hover:bg-red-600/30 border border-red-600/30 rounded-lg text-red-400 text-xs font-bold tracking-widest uppercase transition-all"
-            >
-              Present Argument
-            </button>
-          </div>
-        </div>
         )}
 
-        {/* MIDDLE — Transcript + Scenario */}
-        <div className={`col-span-1 flex flex-col gap-4 h-full overflow-hidden ${role === "Judge" || role === "Audience" ? "lg:col-span-3" : "lg:col-span-2"}`}>
-          {/* Judge bench */}
-          <div className="h-36 bg-slate-900/50 border border-orange-500/20 rounded-3xl overflow-hidden relative">
-            <div className="absolute top-3 left-4 z-10 bg-black/50 px-3 py-1 rounded-md border border-orange-500/30">
-              <div className="text-[10px] text-orange-400/80 uppercase tracking-widest">Honorable</div>
-              <div className="text-xs text-orange-400 font-bold uppercase">{judge}</div>
+        {/* MIDDLE — JUDGE + TRANSCRIPT */}
+        <div
+          className={`flex flex-col gap-4 min-h-[460px] lg:h-full overflow-hidden ${
+            role === "Judge" || role === "Audience" ? "lg:col-span-3" : "lg:col-span-2"
+          }`}
+        >
+          <div className="glass-navy rounded-2xl p-4 flex items-center justify-between gap-4 shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#C6A463]/15 border border-[#C6A463]/35 flex items-center justify-center text-[#C6A463]">
+                <Gavel className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <div className="text-[10px] font-mono uppercase tracking-wider text-[#C6A463]">
+                  Presiding Bench
+                </div>
+                <div className="text-sm font-semibold text-[#FAF8F3]">{judge}</div>
+              </div>
             </div>
-            {judge === "Human" ? (
-              <div className="w-full h-full flex items-center justify-center text-orange-400/50 text-sm tracking-widest uppercase animate-pulse">
-                Waiting for Judge...
-              </div>
-            ) : (
-              <div className="w-full h-full bg-gradient-to-b from-orange-950/30 to-black/80 flex flex-col items-center justify-center">
-                <div className="w-14 h-14 rounded-full border border-orange-500/30 flex items-center justify-center text-3xl mb-2 bg-black">
-                  ⚖️
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-orange-500 animate-pulse" />
-                  <div className="text-orange-500/70 text-xs tracking-[0.2em]">AI LISTENING</div>
-                </div>
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={runJudicialAnalysis}
+              disabled={isAnalyzing}
+              className="px-3.5 py-2 rounded-xl border border-[#C6A463]/35 bg-[#08111F] hover:bg-[#13233B] text-[#DFC792] text-xs font-semibold disabled:opacity-50"
+            >
+              {isAnalyzing ? "Evaluating..." : "Judge's Deep Analysis"}
+            </button>
           </div>
 
-          {/* Transcript */}
-          <div className="flex-1 bg-black/40 border border-white/5 rounded-3xl p-5 flex flex-col shadow-[0_4px_30px_rgba(0,0,0,0.5)] overflow-hidden">
-            <div className="mb-3 pb-3 border-b border-white/10 text-xs text-white/60 leading-relaxed font-serif max-h-24 overflow-y-auto pr-1 flex flex-col items-start gap-2">
-              <div className="flex items-center justify-between w-full">
-                <span className="text-red-500 text-[10px] tracking-widest uppercase font-sans font-bold">
-                  Case Scenario (BNSS):
-                </span>
-                <button 
-                  onClick={runJudicialAnalysis}
-                  disabled={isAnalyzing}
-                  className="px-2 py-1 bg-red-600/20 border border-red-600/40 rounded text-[9px] text-red-400 hover:bg-red-600/30 transition-all font-bold tracking-widest uppercase disabled:opacity-50"
-                >
-                  {isAnalyzing ? "Analyzing..." : "Judge's Deep Analysis"}
-                </button>
+          <div className="flex-1 glass-navy rounded-3xl p-5 flex flex-col overflow-hidden relative">
+            <div className="mb-3 pb-3 border-b border-[#C6A463]/15 text-xs text-[#F7F4EC]/75 leading-relaxed max-h-24 overflow-y-auto pr-1">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-[#C6A463] mb-1">
+                Case Scenario Record
               </div>
-              <span className={`whitespace-pre-line ${isLoadingScenario ? "animate-pulse text-red-500/50" : ""}`}>
-                {scenario}
-              </span>
+              <span className="whitespace-pre-line">{scenario}</span>
             </div>
 
-            {/* Analysis Overlay */}
             {analysis && (
-              <motion.div 
-                initial={{ opacity: 0, scale: 0.9 }}
+              <motion.div
+                initial={{ opacity: 0, scale: 0.97 }}
                 animate={{ opacity: 1, scale: 1 }}
-                className="absolute inset-0 z-40 bg-black/90 backdrop-blur-xl p-6 m-4 rounded-3xl border border-red-500/30 overflow-y-auto"
+                className="absolute inset-0 z-40 bg-[#08111F]/96 backdrop-blur-xl p-6 rounded-3xl border border-[#C6A463]/35 overflow-y-auto space-y-5"
               >
-                <div className="flex justify-between items-center mb-6">
-                  <h3 className="text-xl font-bold text-red-500 tracking-widest uppercase flex items-center gap-2">
-                    ⚖️ Judicial Analysis Report
+                <div className="flex justify-between items-center">
+                  <h3 className="font-serif-display text-2xl font-bold text-[#FAF8F3]">
+                    Bench Analysis Report
                   </h3>
-                  <button onClick={() => setAnalysis(null)} className="text-white/40 hover:text-white">✕</button>
+                  <button
+                    type="button"
+                    onClick={() => setAnalysis(null)}
+                    aria-label="Close analysis report"
+                    className="p-1.5 rounded-lg text-[#F7F4EC]/60 hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-                
-                <div className="grid grid-cols-2 gap-4 mb-6">
-                  <div className="p-4 bg-red-600/10 border border-red-600/20 rounded-2xl">
-                    <div className="text-[10px] text-red-400 uppercase font-black mb-1">Pros. Strength</div>
-                    <div className="text-2xl font-black text-white">{analysis.prosecutionStrength}/10</div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="p-4 rounded-2xl bg-[#0D192B] border border-[#C6A463]/25">
+                    <div className="text-[10px] font-mono uppercase text-[#C6A463]">
+                      Prosecution Strength
+                    </div>
+                    <div className="font-serif-display text-3xl font-bold text-[#FAF8F3] mt-1">
+                      {analysis.prosecutionStrength}/10
+                    </div>
                   </div>
-                  <div className="p-4 bg-yellow-600/10 border border-yellow-600/20 rounded-2xl">
-                    <div className="text-[10px] text-yellow-400 uppercase font-black mb-1">Def. Strength</div>
-                    <div className="text-2xl font-black text-white">{analysis.defenseStrength}/10</div>
+                  <div className="p-4 rounded-2xl bg-[#0D192B] border border-[#C6A463]/25">
+                    <div className="text-[10px] font-mono uppercase text-[#DFC792]">
+                      Defense Strength
+                    </div>
+                    <div className="font-serif-display text-3xl font-bold text-[#FAF8F3] mt-1">
+                      {analysis.defenseStrength}/10
+                    </div>
                   </div>
                 </div>
 
                 <div className="space-y-4">
                   <div>
-                    <h4 className="text-xs text-red-400 uppercase font-black mb-2 tracking-widest">Legal Analysis</h4>
-                    <p className="text-sm text-white/80 leading-relaxed font-serif border-l-2 border-red-600 pl-4">{analysis.benchOpinion}</p>
+                    <h4 className="text-xs font-mono uppercase tracking-wider text-[#C6A463] mb-1.5">
+                      Judicial Reasoning
+                    </h4>
+                    <p className="text-sm text-[#F7F4EC]/85 leading-relaxed border-l-2 border-[#C6A463] pl-4">
+                      {analysis.benchOpinion}
+                    </p>
                   </div>
                   <div>
-                    <h4 className="text-xs text-red-400 uppercase font-black mb-2 tracking-widest">Contradictions Found</h4>
-                    <ul className="list-disc list-inside text-xs text-white/60 space-y-1">
-                      {analysis.contradictions.map((c, idx) => <li key={idx}>{c}</li>)}
+                    <h4 className="text-xs font-mono uppercase tracking-wider text-[#C6A463] mb-1.5">
+                      Evidentiary &amp; Procedural Points
+                    </h4>
+                    <ul className="list-disc list-inside text-xs text-[#F7F4EC]/75 space-y-1">
+                      {analysis.contradictions.map((c, idx) => (
+                        <li key={idx}>{c}</li>
+                      ))}
                     </ul>
                   </div>
                   <div>
-                    <h4 className="text-xs text-red-400 uppercase font-black mb-2 tracking-widest">Citations & Precedents</h4>
+                    <h4 className="text-xs font-mono uppercase tracking-wider text-[#C6A463] mb-1.5">
+                      Authorities Cited
+                    </h4>
                     <div className="flex flex-wrap gap-2">
-                       {analysis.legalPrecedents.map((p, idx) => (
-                         <span key={idx} className="px-2 py-1 bg-white/5 border border-white/10 rounded text-[10px] text-white/40">{p}</span>
-                       ))}
+                      {analysis.legalPrecedents.map((p, idx) => (
+                        <span
+                          key={idx}
+                          className="px-2.5 py-1 rounded-full bg-[#0D192B] border border-[#C6A463]/25 text-[11px] font-mono text-[#DFC792]"
+                        >
+                          {p}
+                        </span>
+                      ))}
                     </div>
                   </div>
                 </div>
               </motion.div>
             )}
 
-            <div className="flex-1 overflow-y-auto space-y-3 pr-2">
+            <div className="flex-1 overflow-y-auto space-y-3 pr-1">
               {transcript.map((line, i) => (
                 <div
                   key={i}
                   className={`flex flex-col ${line.role === "YOU" ? "items-end" : "items-start"}`}
                 >
-                  <span
-                    className={`text-[10px] font-bold tracking-wider uppercase mb-1 ${
-                      line.role === "YOU"
-                        ? "text-red-500"
-                        : line.role === judge || line.role === "SYSTEM"
-                        ? "text-[#ecb31c]"
-                        : "text-red-400"
-                    }`}
-                  >
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#C6A463] mb-1">
                     {line.role}
                   </span>
                   <div
-                    className={`p-3 rounded-2xl text-sm leading-relaxed max-w-[88%] ${
+                    className={`p-3.5 rounded-2xl text-xs sm:text-sm leading-relaxed max-w-[88%] ${
                       line.role === "YOU"
-                        ? "bg-red-500/10 text-red-50 border border-red-500/20 rounded-tr-sm"
+                        ? "bg-[#C6A463]/18 text-[#FAF8F3] border border-[#C6A463]/35 rounded-tr-sm"
                         : line.role === judge || line.role === "SYSTEM"
-                        ? "bg-[#ecb31c]/10 text-yellow-50 border border-[#ecb31c]/20 rounded-tl-sm italic"
-                        : "bg-red-950/30 text-red-100 border border-red-500/20 rounded-tl-sm"
+                        ? "bg-[#08111F] text-[#DFC792] border border-[#C6A463]/25 rounded-tl-sm italic"
+                        : "bg-[#13233B] text-[#F7F4EC]/90 border border-white/10 rounded-tl-sm"
                     }`}
                   >
                     {line.text}
@@ -935,19 +1082,25 @@ export default function Virtual() {
           </div>
         </div>
 
-        {/* RIGHT — Sara/Opponent */}
-        <div className="col-span-1 bg-black/50 border border-white/10 rounded-3xl overflow-hidden relative flex flex-col shadow-[0_4px_30px_rgba(0,0,0,0.5)] h-full">
-          <div className="absolute top-4 right-4 z-10 bg-black/50 px-3 py-1 rounded-md border border-white/10 text-right">
-            <div className="text-[10px] text-white/50 uppercase tracking-widest">Opposition</div>
-            <div className="text-xs text-white uppercase font-bold">
-              {role === "Accused" ? "Public Prosecutor" : "Defense Counsel"}
+        {/* RIGHT — OPPOSING COUNSEL (3D VRM AVATAR) */}
+        <div className="lg:col-span-1 glass-navy rounded-3xl overflow-hidden relative flex flex-col min-h-[360px]">
+          <div className="px-4 py-3 border-b border-[#C6A463]/15 flex items-center justify-between">
+            <div>
+              <div className="text-[10px] font-mono uppercase tracking-wider text-[#C6A463]">
+                Opposition
+              </div>
+              <div className="text-xs font-bold text-[#FAF8F3] uppercase">
+                {role === "Accused" ? "Public Prosecutor" : "Defense Counsel"}
+              </div>
             </div>
+            <span className="text-[10px] font-mono text-[#DFC792]">
+              {opponent === "AI Sara" ? "AI Sara" : "Peer Mode"}
+            </span>
           </div>
 
-          <div className="flex-1 bg-black/50 flex items-center justify-center relative min-h-[300px]">
+          <div className="flex-1 bg-[#060D18] flex items-center justify-center relative min-h-[280px]">
             {opponent === "AI Sara" ? (
               <>
-                <div className="absolute inset-0 bg-gradient-to-t from-black via-black/20 to-transparent z-10" />
                 {saraVideoUrl ? (
                   <video
                     src={saraVideoUrl}
@@ -958,52 +1111,28 @@ export default function Virtual() {
                     onPause={() => setIsAvatarTalking(false)}
                   />
                 ) : (
-                  <div className="w-full h-full relative overflow-hidden bg-slate-900 flex items-center justify-center border-l border-white/5">
+                  <div className="w-full h-full relative overflow-hidden">
                     <VRMAvatar isTalking={isAvatarTalking} vrmUrl="/sara.vrm" />
                   </div>
                 )}
 
-                {/* Subtitles */}
                 {showSubtitles && liveSubtitleText && !saraVideoUrl && (
-                  <div className="absolute bottom-4 left-0 right-0 z-30 px-4">
-                    <div className="bg-black/80 px-4 py-2 rounded-lg border border-red-500/30 text-red-100 text-xs font-medium text-center backdrop-blur-md">
+                  <div className="absolute bottom-12 left-3 right-3 z-30">
+                    <div className="bg-[#08111F]/90 px-3.5 py-2 rounded-xl border border-[#C6A463]/35 text-[#FAF8F3] text-xs text-center backdrop-blur-md">
                       {liveSubtitleText}
-                    </div>
-                  </div>
-                )}
-                {/* Fallback for regular subtitles if video is playing */}
-                {showSubtitles && saraVideoUrl && (
-                  <div className="absolute bottom-4 left-0 right-0 z-30 px-4">
-                    <div className="bg-black/80 px-4 py-2 rounded-lg border border-red-500/30 text-red-100 text-xs font-medium text-center backdrop-blur-md">
-                      {transcript.filter(t => t.role !== "YOU" && t.role !== "SYSTEM" && t.role !== judge).pop()?.text || "..."}
                     </div>
                   </div>
                 )}
               </>
             ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center text-white/30 text-sm tracking-widest uppercase border-2 border-dashed border-white/5 rounded-3xl m-2 bg-black/80">
-                <div className="text-4xl mb-4">⏳</div>
-                <div className="animate-pulse">Waiting for Opponent...</div>
-              </div>
+              <EmptyState
+                title="Awaiting Peer Counsel"
+                description="Share the session invite link to debate live with a human participant."
+              />
             )}
-          </div>
-
-          <div className="p-4 bg-black/40 border-t border-white/5">
-            <div className="flex items-center justify-between text-xs tracking-widest uppercase text-white/40 mb-2">
-              <span>STATUS</span>
-              <span className={opponent === "AI Sara" ? "text-red-500 font-bold" : "text-yellow-500 font-bold"}>
-                {opponent === "AI Sara" ? "AI ENGINE ACTIVE" : "AWAITING HUMAN"}
-              </span>
-            </div>
           </div>
         </div>
       </div>
-
-      <style dangerouslySetInnerHTML={{
-        __html: `
-          .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-        `,
-      }} />
     </div>
   );
 }
