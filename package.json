@@ -8,11 +8,16 @@
     "dev:all": "concurrently \"npm run dev\" \"npm run dev:backend\"",
     "build": "next build --webpack",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:scenario": "node scripts/test-scenario-generator.mjs",
+    "test:logic": "node scripts/test-logic-solver.mjs",
+    "test:knowledge": "node scripts/test-knowledge-engine.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^0.10.33",
     "@pixiv/three-vrm": "^3.5.2",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
     "@types/pg": "^8.20.0",
     "axios": "^1.13.5",
     "bcryptjs": "^3.0.3",

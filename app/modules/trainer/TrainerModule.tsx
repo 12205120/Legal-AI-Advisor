@@ -4,7 +4,8 @@ import { useSearchParams } from "next/navigation";
 import { BookOpen, Brain, FileText, GraduationCap, Scale } from "lucide-react";
 import { useGesture } from "../../components/ui/GestureContext";
 import Solve from "./submodules/Solve";
-import Generator from "./submodules/Generator";
+import Generator, { type GeneratorToSolverPayload } from "./submodules/Generator";
+import { toScenarioContext, type LogicSolverScenarioContext } from "../../lib/logic_solver/schema";
 import Library from "./submodules/Library";
 import Assessment from "./submodules/Assessment";
 import Virtual from "./submodules/Virtual";
@@ -32,6 +33,11 @@ export default function TrainerModule({
     (mode === "court" ? "court" : sub && TABS.some((t) => t.id === sub) ? sub : "generator");
 
   const [active, setActive] = useState<SubmoduleId>(resolvedInitial);
+  const [solverHandoff, setSolverHandoff] = useState<{
+    scenario: LogicSolverScenarioContext;
+    draftAnswer?: string;
+    handoffVersion: number;
+  } | null>(null);
   const { cursorX, cursorY, isPinching, isActive } = useGesture();
 
   const getHoveredTab = useCallback(() => {
@@ -62,6 +68,15 @@ export default function TrainerModule({
       return () => cancelAnimationFrame(id);
     }
   }, [isPinching, isActive, active, getHoveredTab]);
+
+  const handleSolveWithLogicAI = ({ scenario, draftAnswer }: GeneratorToSolverPayload) => {
+    setSolverHandoff((prev) => ({
+      scenario: toScenarioContext(scenario),
+      draftAnswer,
+      handoffVersion: (prev?.handoffVersion ?? 0) + 1,
+    }));
+    setActive("logic");
+  };
 
   return (
     <div className="space-y-6">
@@ -107,8 +122,17 @@ export default function TrainerModule({
 
       {/* Content */}
       <div className="mt-6" role="tabpanel">
-        {active === "generator" && <Generator />}
-        {active === "logic" && <Solve />}
+        {active === "generator" && (
+          <Generator onSolveWithLogicAI={handleSolveWithLogicAI} />
+        )}
+        {active === "logic" && (
+          <Solve
+            key={solverHandoff ? `${solverHandoff.scenario.id}-${solverHandoff.handoffVersion}` : "independent"}
+            initialScenario={solverHandoff?.scenario}
+            initialDraftAnswer={solverHandoff?.draftAnswer}
+            onOpenGenerator={() => setActive("generator")}
+          />
+        )}
         {active === "library" && <Library />}
         {active === "assessment" && <Assessment />}
         {active === "court" && <Virtual />}
