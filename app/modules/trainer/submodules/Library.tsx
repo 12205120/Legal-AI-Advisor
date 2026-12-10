@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { deepLegalVault, DeepLegalEntry } from "@/app/lib/deepLegalVault";
+import { getBackendUrl } from "@/app/lib/legal_service";
 
 export default function Library() {
   const [query, setQuery] = useState("");
@@ -18,45 +19,82 @@ export default function Library() {
     setProgress(0);
     setActiveEntry(null);
 
-    // Simulated "Neural Scan" animation
-    const interval = setInterval(() => {
-      setProgress((prev) => {
-        if (prev >= 100) {
-          clearInterval(interval);
-          return 100;
-        }
-        return prev + 5;
+    const progressInterval = setInterval(() => {
+      setProgress((prev) => (prev >= 90 ? 90 : prev + 10));
+    }, 120);
+
+    let match: DeepLegalEntry | null = null;
+
+    try {
+      const res = await fetch(`${getBackendUrl()}/library_search`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: q }),
       });
-    }, 50);
-
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    clearInterval(interval);
-
-    // Search the deep vault
-    let match = deepLegalVault[q];
-    
-    // Fuzzy match if no exact match
-    if (!match) {
-      const key = Object.keys(deepLegalVault).find(k => q.includes(k) || k.includes(q));
-      if (key) match = deepLegalVault[key];
+      if (res.ok) {
+        const data = await res.json();
+        if (!data.error && data.title) {
+          const provisions: string[] = Array.isArray(data.keyProvisions) ? data.keyProvisions : [];
+          match = {
+            title: data.title,
+            officialText: data.relevantSections || data.overview || "Retrieved from Nyaya AI Legal Knowledge Vault.",
+            historicalJourney: data.overview || "Retrieved from Indian statutory and judicial archives.",
+            judgesRationale: data.practicalImplication || "Interpreted in line with constitutional safeguards and BNSS 2023.",
+            prosAndCons: [
+              ...provisions.slice(0, 2).map((p, idx) => ({
+                title: `Key Provision ${idx + 1}`,
+                detail: p,
+                type: "pro" as const,
+              })),
+              ...(provisions[2]
+                ? [{ title: "Statutory Consideration", detail: provisions[2], type: "con" as const }]
+                : []),
+            ],
+            landmarkCases: Array.isArray(data.landmarkCases)
+              ? data.landmarkCases.map((c: { name?: string; ruling?: string }) => ({
+                  name: c.name || "Judicial Precedent",
+                  citation: Array.isArray(data.sources) ? data.sources.join(", ") : "Knowledge Vault",
+                  impact: c.ruling || "",
+                }))
+              : [],
+            futureOutlook: data.recentAmendments || "Cross-referenced against BNS/BNSS/BSA 2023.",
+            complexity: "High",
+            domain: data.provider === "faiss-retrieval" ? "FAISS Legal Vault" : "Neural RAG Synthesis",
+            lastUpdated: "2024-2025",
+          };
+        }
+      }
+    } catch (err) {
+      console.warn("Backend library search fallback:", err);
     }
 
-    // Generic fallback with realistic matter if still not found
+    clearInterval(progressInterval);
+    setProgress(100);
+
+    // Fallback to curated local deepLegalVault if backend unavailable or empty
+    if (!match) {
+      match = deepLegalVault[q] || null;
+      if (!match) {
+        const key = Object.keys(deepLegalVault).find((k) => q.includes(k) || k.includes(q));
+        if (key) match = deepLegalVault[key];
+      }
+    }
+
     if (!match) {
       match = {
         title: `${q.toUpperCase()}: Judicial Analysis`,
-        officialText: "Detailed statutory text pending high-fidelity synchronization...",
-        historicalJourney: `The concept of ${q} has evolved through several iterations of Indian jurisprudence. Rooted in the post-colonial transition, it represents a core pillar of modern administrative law. Recent shifts towards a digital-first judiciary have further refined how ${q} is interpreted in the context of the 2023-2024 BNS/BNSS overhaul.`,
-        judgesRationale: "The judiciary views this topic as essential for maintaining the 'Rule of Law'. The underlying rationale is to ensure that state power is exercised fairly and that every citizen has an equitable path to justice.",
+        officialText: "Query Indian statutory provisions under the Constitution, BNS 2023, BNSS 2023, and BSA 2023.",
+        historicalJourney: `The doctrine surrounding ${q} has evolved through Indian Supreme Court jurisprudence and recent 2023 criminal law reforms (BNS/BNSS/BSA).`,
+        judgesRationale: "Indian courts balance statutory enforcement with fundamental procedural fairness under Articles 14, 19, and 21.",
         prosAndCons: [
-          { title: "Judicial Certainty", detail: "Provides a clear framework for lower courts to follow.", type: "pro" },
-          { title: "Public Trust", detail: "Strengthens the relationship between the citizen and the state.", type: "pro" },
-          { title: "Procedural Overhead", detail: "Complex interpretations can lead to backlogs in high-court registries.", type: "con" }
+          { title: "Judicial Certainty", detail: "Provides an authoritative statutory framework for trial and appellate courts.", type: "pro" },
+          { title: "Constitutional Safeguard", detail: "Anchors state action to due process and natural justice.", type: "pro" },
+          { title: "Evidentiary Burden", detail: "Requires strict certification of records under BSA Section 63.", type: "con" }
         ],
-        landmarkCases: [{ name: "Standard Judicial Precedent", citation: "Generic Reference", impact: "Upholds the principles of Natural Justice." }],
-        futureOutlook: "As India implements AI in the courtroom, this area of law will likely move toward 'Predictive Justice' models, streamlining case disposal times.",
+        landmarkCases: [{ name: "Maneka Gandhi v. Union of India", citation: "AIR 1978 SC 597", impact: "Mandates just, fair, and reasonable procedure under Article 21." }],
+        futureOutlook: "Increasing integration of BNS/BNSS digital procedure and precedent-grounded AI research.",
         complexity: "Medium",
-        domain: "General Jurisprudence",
+        domain: "Indian Jurisprudence",
         lastUpdated: "2024"
       };
     }

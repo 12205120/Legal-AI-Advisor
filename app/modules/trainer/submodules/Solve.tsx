@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
+import { getBackendUrl } from "@/app/lib/legal_service";
 
 /* =========================
    Typing Animation Component
@@ -58,7 +59,7 @@ export default function LogicSolver() {
 
     try {
       // Still try the API if available, but fallback gracefully to local logic without "Offline" labels
-      const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}/logic_solver`, {
+      const res = await fetch(`${getBackendUrl()}/logic_solver`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ scenario: input }),

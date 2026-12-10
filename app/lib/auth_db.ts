@@ -117,13 +117,35 @@ export const dbRun = async (query: string, params: any[] = []): Promise<void> =>
     // MOCK MODE
     console.log('MOCK DB: Running', query, params);
     if (query.includes('users') && (query.includes('INSERT') || query.includes('UPDATE'))) {
-        const email = params[0];
-        const existing = mockStore.users.findIndex((u: any) => u.email === email);
-        if (existing > -1) mockStore.users[existing] = { ...mockStore.users[existing], email };
-        else mockStore.users.push({ email });
+        if (query.includes('UPDATE users SET verified')) {
+            const email = params[0];
+            const existing = mockStore.users.findIndex((u: any) => u.email === email);
+            if (existing > -1) mockStore.users[existing].verified = true;
+        } else {
+            const [email, password, first_name, last_name, role, college, registration_no, govt_id, judicial_id] = params;
+            const userRecord = {
+                email,
+                password,
+                first_name,
+                last_name,
+                role,
+                college,
+                registration_no,
+                govt_id,
+                judicial_id,
+                verified: false,
+            };
+            const existing = mockStore.users.findIndex((u: any) => u.email === email);
+            if (existing > -1) mockStore.users[existing] = { ...mockStore.users[existing], ...userRecord };
+            else mockStore.users.push(userRecord);
+        }
     }
     if (query.includes('otps')) {
         if (query.includes('INSERT')) mockStore.otps.set(params[0], { email: params[0], hash: params[1], expiry: params[2], attempts: params[3] });
+        if (query.includes('UPDATE otps SET attempts')) {
+            const existing = mockStore.otps.get(params[1]);
+            if (existing) existing.attempts = params[0];
+        }
         if (query.includes('DELETE')) mockStore.otps.delete(params[0]);
     }
 };

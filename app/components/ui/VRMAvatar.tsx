@@ -16,10 +16,19 @@ export default function VRMAvatar({
 }: VRMAvatarProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const vrmRef = useRef<VRM | null>(null);
+  const isTalkingRef = useRef<boolean>(isTalking);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!containerRef.current) return;
+    isTalkingRef.current = isTalking;
+  }, [isTalking]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const width = container.clientWidth || 320;
+    const height = container.clientHeight || 420;
 
     // 1. Setup Three.js Scene
     const scene = new THREE.Scene();
@@ -27,7 +36,7 @@ export default function VRMAvatar({
     // Setup Camera
     const camera = new THREE.PerspectiveCamera(
       35,
-      containerRef.current.clientWidth / containerRef.current.clientHeight,
+      width / height,
       0.1,
       20.0
     );
@@ -36,10 +45,10 @@ export default function VRMAvatar({
 
     // Setup Renderer
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-    renderer.setSize(containerRef.current.clientWidth, containerRef.current.clientHeight);
-    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setSize(width, height);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     // Background color is handled by the parent container, so use alpha: true
-    containerRef.current.appendChild(renderer.domElement);
+    container.appendChild(renderer.domElement);
 
     // Setup Lights
     const ambientLight = new THREE.AmbientLight(0xffffff, 1.2);
@@ -108,9 +117,10 @@ export default function VRMAvatar({
         // Organic head tracking & swaying
         const neck = currentVrm.humanoid?.getNormalizedBoneNode("neck");
         const head = currentVrm.humanoid?.getNormalizedBoneNode("head");
+        const talkingNow = isTalkingRef.current;
         if (neck && head) {
           const yaw = Math.sin(time * 0.5) * 0.02 + Math.sin(time * 1.1) * 0.01;
-          const pitch = Math.sin(time * 0.7) * 0.01 + (isTalking ? Math.abs(Math.sin(time * 3)) * 0.02 : 0);
+          const pitch = Math.sin(time * 0.7) * 0.01 + (talkingNow ? Math.abs(Math.sin(time * 3)) * 0.02 : 0);
           const roll = Math.cos(time * 0.4) * 0.015;
           
           neck.rotation.y = yaw * 0.5;
@@ -152,7 +162,7 @@ export default function VRMAvatar({
         }
 
         // C. Advanced Lip-Sync / Talking Animation
-        if (isTalking) {
+        if (talkingNow) {
           // Mix shapes to simulate natural phonetic speech
           const aaPhase = Math.max(0, Math.sin(time * 18) * 0.8);
           const eePhase = Math.max(0, Math.cos(time * 22) * 0.5);
@@ -182,22 +192,27 @@ export default function VRMAvatar({
 
     // Handle Resize
     const handleResize = () => {
-      if (!containerRef.current) return;
-      camera.aspect = containerRef.current.clientWidth / containerRef.current.clientHeight;
+      if (!container) return;
+      const w = container.clientWidth || 320;
+      const h = container.clientHeight || 420;
+      camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(containerRef.current.clientWidth, containerRef.current.clientHeight);
+      renderer.setSize(w, h);
     };
     window.addEventListener("resize", handleResize);
+    const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(handleResize) : null;
+    resizeObserver?.observe(container);
 
     return () => {
       window.removeEventListener("resize", handleResize);
+      resizeObserver?.disconnect();
       cancelAnimationFrame(frameId);
-      if (containerRef.current && renderer.domElement) {
-        containerRef.current.removeChild(renderer.domElement);
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
       }
       renderer.dispose();
     };
-  }, [vrmUrl, isTalking]);
+  }, [vrmUrl]);
 
   return (
     <div className="relative w-full h-full bg-gradient-to-b from-slate-800 to-black overflow-hidden flex items-center justify-center rounded-3xl">

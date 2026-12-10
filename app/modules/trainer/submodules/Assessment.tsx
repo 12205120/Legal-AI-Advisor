@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { getBackendUrl } from "@/app/lib/legal_service";
 
 interface QuestionData {
   question: string;
@@ -58,7 +59,7 @@ export default function Assessment() {
     const fallbackQuestion = (localQuestions[law] && localQuestions[law][0]) || defaultQuestion;
 
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}/generate_assessment`, {
+      const res = await fetch(`${getBackendUrl()}/generate_assessment`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ law: law, difficulty: difficulty }),
