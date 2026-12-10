@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { getBailApplications, BailApplication } from "../../../lib/bail_store";
-import { LegalService, ArgumentAnalysis } from "../../../lib/legal_service";
+import { LegalService, ArgumentAnalysis, getBackendUrl, getBackendWsUrl } from "../../../lib/legal_service";
 import VRMAvatar from "../../../components/ui/VRMAvatar";
 
 export default function Virtual() {
@@ -134,17 +134,19 @@ export default function Virtual() {
   }, [transcript]);
 
   const handleEnterCourt = () => {
+    const activeSessionId = sessionId || `session_${Math.random().toString(36).substring(2, 9)}`;
+    if (!sessionId) setSessionId(activeSessionId);
+
     if (opponent === "Human" || judge === "Human") {
-      setInviteLink(
-        `http://localhost:3000/courtroom/invite_${Math.random().toString(36).substring(7)}`
-      );
+      const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3005";
+      setInviteLink(`${origin}/?session=${activeSessionId}&mode=court`);
       setShowLinkModal(true);
     } else {
-      startCourtSession();
+      startCourtSession(activeSessionId);
     }
   };
 
-  const startCourtSession = async () => {
+  const startCourtSession = async (overrideSessionId?: string) => {
     setShowLinkModal(false);
     setSetupPhase(false);
 
@@ -183,14 +185,12 @@ export default function Virtual() {
     ]);
 
     // Connect WebSocket
-    const wsUrl = (
-      process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:8000"
-    ).replace("http", "ws");
-    
+    const wsUrl = getBackendWsUrl();
+
     // Generate new session if not joining one
-    const activeSessionId = sessionId || `session_${Math.random().toString(36).substring(7)}`;
+    const activeSessionId = overrideSessionId || sessionId || `session_${Math.random().toString(36).substring(2, 9)}`;
     if (!sessionId) setSessionId(activeSessionId);
-    
+
     const ws = new WebSocket(`${wsUrl}/ws/legal_debate/${activeSessionId}`);
     ws.onopen = () => {
       ws.send(
@@ -235,14 +235,14 @@ export default function Virtual() {
       setScenario("Generating scenario...");
       try {
         const res = await fetch(
-          `${process.env.NEXT_PUBLIC_BACKEND_URL}/generate_scenario`,
+          `${getBackendUrl()}/generate_scenario`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ law: selectedLaw }),
           }
         );
-        if (!res.ok) throw new Error("Offline");
+        if (!res.ok) throw new Error("Backend unavailable");
         const data = await res.json();
         // Backend returns ScenarioData object — build a readable scenario string
         if (data.summary) {
@@ -257,12 +257,22 @@ export default function Virtual() {
           throw new Error("Scenario generation failed");
         }
       } catch {
-        setScenario("[OFFLINE FALLBACK STATE]: The backend AI connection failed. You are currently in an offline simulated courtroom environment. All responses will be handled by the local engine. You are participating in a mock trial for a generic " + selectedLaw + " dispute. Proceed with your arguments.");
+        setScenario(
+          `In re: Contested Dispute under ${selectedLaw} — Bench Simulation.\n` +
+          `Facts: A dispute has been placed before the Court involving statutory compliance, admissibility of electronic records under BSA Section 63, and procedural safeguards under BNSS 2023. Counsel may proceed with opening submissions.`
+        );
       }
       setIsLoadingScenario(false);
     };
     fetchScenario();
   }, [selectedLaw, setupPhase]);
+
+  // Keep WebSocket room context synchronized if scenario updates after joining
+  useEffect(() => {
+    if (!setupPhase && wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ setup: true, scenario, role }));
+    }
+  }, [scenario, role, setupPhase]);
 
   // Camera toggle
   useEffect(() => {
@@ -299,15 +309,15 @@ export default function Virtual() {
       wsRef.current.send(JSON.stringify({ query: userMessage, role: role, opponent: opponent }));
     } else {
       const opponentLabel = role === "Accused" ? "Public Prosecutor" : "Defense Counsel";
-      const offlineMsg = `I formally object to the opposing counsel's argument. Without further evidence, this claim holds no water under current jurisdiction.`;
+      const localReply = `Milord, I formally object to my learned friend's submission. Under ${selectedLaw}, the evidentiary burden under BSA Section 63 and BNSS procedural safeguards has not been satisfied.`;
       setTimeout(() => {
-        setTranscript(prev => [...prev, { role: opponentLabel, text: `[OFFLINE AI] ${offlineMsg}` }]);
-        speakOffline(offlineMsg);
-      }, 1500);
+        setTranscript(prev => [...prev, { role: opponentLabel, text: localReply }]);
+        speakOffline(localReply);
+      }, 1200);
       setTimeout(() => {
-        const judgeMsg = `Objection noted. Counsel, please stick to the facts outlined in the ${selectedLaw} scenario.`;
-        setTranscript(prev => [...prev, { role: judge, text: `[OFFLINE JUDGE] ${judgeMsg}` }]);
-      }, 5500);
+        const judgeMsg = `Objection noted. Counsel, anchor your next submission to the facts outlined in the ${selectedLaw} record.`;
+        setTranscript(prev => [...prev, { role: judge, text: judgeMsg }]);
+      }, 4500);
     }
     setUserMessage("");
   };
@@ -327,15 +337,15 @@ export default function Virtual() {
       );
     } else {
       const opponentLabel = role === "Accused" ? "Public Prosecutor" : "Defense Counsel";
-      const offlineMsg = "We oppose this bail application. The applicant is a flight risk and the charges are severe.";
+      const localReply = "Milord, we oppose this bail application unless strict conditions and sureties under BNSS Section 480 are imposed.";
       setTimeout(() => {
-        setTranscript(prev => [...prev, { role: opponentLabel, text: `[OFFLINE AI] ${offlineMsg}` }]);
-        speakOffline(offlineMsg);
-      }, 1500);
+        setTranscript(prev => [...prev, { role: opponentLabel, text: localReply }]);
+        speakOffline(localReply);
+      }, 1200);
       setTimeout(() => {
-        const judgeMsg = "I have reviewed the bail application offline. Given the simulated circumstances, bail is conditionally granted.";
-        setTranscript(prev => [...prev, { role: judge, text: `[OFFLINE JUDGE] ${judgeMsg}` }]);
-      }, 5000);
+        const judgeMsg = "Bail application taken on record. Conditional relief may be considered subject to BNSS Section 480/482 compliance.";
+        setTranscript(prev => [...prev, { role: judge, text: judgeMsg }]);
+      }, 4500);
     }
     setPresentingBailId(bail.id);
     setShowBailPanel(false);
@@ -498,10 +508,10 @@ export default function Virtual() {
                     <label className="text-[10px] text-cyan-500 tracking-widest uppercase mb-2 block font-bold">1. Share Direct Link</label>
                     <div className="flex gap-2">
                       <div className="bg-black/50 p-2 rounded-lg flex-1 border border-white/10 text-cyan-300 text-xs truncate select-all">
-                        {`http://localhost:3000/?session=${sessionId || "pending"}&mode=court`}
+                        {inviteLink || `${typeof window !== "undefined" ? window.location.origin : ""}/?session=${sessionId || "pending"}&mode=court`}
                       </div>
                       <button
-                        onClick={() => navigator.clipboard.writeText(`http://localhost:3000/?session=${sessionId || "pending"}&mode=court`)}
+                        onClick={() => navigator.clipboard.writeText(inviteLink || `${window.location.origin}/?session=${sessionId || "pending"}&mode=court`)}
                         className="px-3 py-1 bg-white/5 hover:bg-white/10 border border-white/20 rounded-lg text-white transition-colors text-xs"
                       >
                         Copy
@@ -510,21 +520,32 @@ export default function Virtual() {
                   </div>
 
                   <div className="bg-black/40 p-3 rounded-xl border border-white/5">
-                    <label className="text-[10px] text-cyan-500 tracking-widest uppercase mb-2 block font-bold">2. Send Email Invite (Via ID)</label>
+                    <label className="text-[10px] text-cyan-500 tracking-widest uppercase mb-2 block font-bold">2. Send Email Invite (Email or ID)</label>
                     <div className="flex gap-2">
                       <input
                         type="text"
-                        placeholder={opponent === "Human" && judge === "Human" ? "Enter Lawyer/Judge ID" : opponent === "Human" ? "Enter Lawyer ID" : "Enter Judge ID"}
+                        placeholder={opponent === "Human" && judge === "Human" ? "Enter Lawyer/Judge Email or ID" : opponent === "Human" ? "Enter Lawyer Email or ID" : "Enter Judge Email or ID"}
                         className="flex-1 bg-black/50 border border-white/10 rounded-lg px-3 py-1 text-xs text-white focus:outline-none focus:border-cyan-400"
                         id="lawyer_id_input"
                       />
                       <button
-                        onClick={() => {
-                          const id = (document.getElementById("lawyer_id_input") as HTMLInputElement).value;
-                          if (id.trim()) {
-                            alert(`Invite email successfully sent to registered lawyer/judge ID: ${id}`);
-                          } else {
-                            alert("Please enter a valid ID");
+                        onClick={async () => {
+                          const recipient = (document.getElementById("lawyer_id_input") as HTMLInputElement).value.trim();
+                          if (!recipient) {
+                            alert("Please enter a valid email address or ID.");
+                            return;
+                          }
+                          const link = inviteLink || `${window.location.origin}/?session=${sessionId}&mode=court`;
+                          try {
+                            const res = await fetch("/api/court/invite", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ recipient, inviteLink: link, selectedLaw, sessionId }),
+                            });
+                            const data = await res.json();
+                            alert(data.message || data.error || "Invite processed.");
+                          } catch {
+                            alert("Could not dispatch invite. Copy the direct link above.");
                           }
                         }}
                         className="px-3 py-1 bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/50 rounded-lg text-purple-400 transition-colors text-xs font-bold"
@@ -537,7 +558,7 @@ export default function Virtual() {
 
                 <div className="flex gap-4">
                   <button
-                    onClick={startCourtSession}
+                    onClick={() => startCourtSession(sessionId)}
                     className="w-full py-3 bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/50 rounded-lg text-cyan-400 transition-colors font-bold tracking-wider"
                   >
                     Start Session

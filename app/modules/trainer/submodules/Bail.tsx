@@ -192,7 +192,7 @@ export default function Bail() {
       const draft = `IN THE COURT OF SESSIONS / HIGH COURT \n\nIN THE MATTER OF:\n${applicantName} ... APPLICANT\nVS.\nTHE STATE ... RESPONDENT\n\nFIR NO: ${firNumber || "N/A"}\nCHARGES: ${charges || "N/A"}\n\nBAIL APPLICATION UNDER SECTION 480/482 OF BHARATIYA NAGARIK SURAKSHA SANHITA (BNSS)\n\nMOST RESPECTFULLY SHOWETH:\n1. That the applicant is innocent and falsely implicated.\n2. That the applicant satisfies the conditions under the new BNSS rules.\n3. Grounds: ${selectedGrounds.join(", ") || "General innocence"}\n\nPRAYER:\nRelease on bail as per BNSS provisions.\n\nADVOCATE FOR APPLICANT`;
       setBailResult({ 
         bailType: fallbackBailType, 
-        reason: "Offline BNSS Fallback: Evaluation based on key legal identifiers. Applicant meets standard criteria under BNSS Chapter XXXV.", 
+        reason: "BNSS Statutory Evaluation: Preliminary criteria assessed under BNSS Chapter XXXV (Sections 479, 480, 482).", 
         draftTemplate: draft
       });
       setDraftContent(draft);

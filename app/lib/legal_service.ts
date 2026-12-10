@@ -21,7 +21,23 @@ export interface ArgumentAnalysis {
   benchOpinion: string;
 }
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL;
+export const getBackendUrl = (): string => {
+  const configured = process.env.NEXT_PUBLIC_BACKEND_URL?.trim();
+  if (configured && configured !== "undefined") {
+    return configured.replace(/\/$/, "");
+  }
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host === "localhost" || host === "127.0.0.1") {
+      return "http://127.0.0.1:8000";
+    }
+  }
+  return "http://127.0.0.1:8000";
+};
+
+export const getBackendWsUrl = (): string => {
+  return getBackendUrl().replace(/^http/, "ws");
+};
 
 export const LegalService = {
   /**
@@ -29,7 +45,7 @@ export const LegalService = {
    */
   async mapLaw(query: string): Promise<LegalMapping | null> {
     try {
-      const res = await fetch(`${BACKEND_URL}/map_law`, {
+      const res = await fetch(`${getBackendUrl()}/map_law`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query }),
@@ -47,7 +63,7 @@ export const LegalService = {
    */
   async suggestBail(applicantName: string, idNumber: string, caseDescription: string): Promise<BailSuggestion | null> {
     try {
-      const res = await fetch(`${BACKEND_URL}/suggest_bail`, {
+      const res = await fetch(`${getBackendUrl()}/suggest_bail`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
@@ -69,7 +85,7 @@ export const LegalService = {
    */
   async analyzeArguments(prosecution: string, defense: string, scenario: string): Promise<ArgumentAnalysis | null> {
     try {
-      const res = await fetch(`${BACKEND_URL}/analyze_arguments`, {
+      const res = await fetch(`${getBackendUrl()}/analyze_arguments`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prosecution, defense, scenario }),

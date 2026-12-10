@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { getBackendUrl } from "@/app/lib/legal_service";
 
 const indianLaws = [
   "Indian Penal Code (IPC) / Bharatiya Nyaya Sanhita (BNS)",
@@ -83,7 +84,7 @@ export default function Generator() {
     };
 
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}/generate_scenario`, {
+      const response = await fetch(`${getBackendUrl()}/generate_scenario`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ law: selectedLaw }),
