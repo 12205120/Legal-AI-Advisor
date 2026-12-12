@@ -35,11 +35,11 @@ This guide covers configuration, database migrations, architecture guarantees, a
 
 ## 2. Database Migration & Environment Variables
 
-Run `supabase/migrations/005_logic_solver.sql` in the **Supabase SQL Editor** after `001`–`004`.
+Run `supabase/migrations/005_logic_solver.sql` in the **Supabase SQL Editor** after `001_nyaya_schema.sql`, `002_rls_policies.sql`, `003_seed_sample_data.sql` *(optional)*, and `004_scenario_generator.sql`.
 
 Required environment variables (keep all secret keys server-side without `NEXT_PUBLIC_`):
 - `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` *(accepts your Supabase Publishable Key or Legacy Anon Key; `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is also accepted)*
 - `SUPABASE_SERVICE_ROLE_KEY`
 - Optional AI provider key (`GROQ_API_KEY`, `OPENAI_API_KEY`, or `GEMINI_API_KEY`). If unset, the deterministic `verified-engine` handles progressive hints and rubric evaluation with zero external network failures.
 

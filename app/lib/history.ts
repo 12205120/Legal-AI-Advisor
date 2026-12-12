@@ -1,5 +1,5 @@
 export interface HistoryEntry {
-  type: "Logic Solver" | "Scenario Generator" | "Assessment" | "Library";
+  type: "Logic Solver" | "Scenario Generator" | "Assessment" | "Library" | "Legal Mapper";
   action: string;
   time: string;
   timestamp: number;
@@ -31,8 +31,8 @@ export const getHistory = (): HistoryEntry[] => {
 
 export const getUsageStats = () => {
   if (typeof window === "undefined") return [];
-  const stats = JSON.parse(localStorage.getItem("nyaya_stats") || "{}");
-  const total = Object.values(stats).reduce((a: any, b: any) => a + b, 0) as number;
+  const stats = JSON.parse(localStorage.getItem("nyaya_stats") || "{}") as Record<string, number>;
+  const total = Object.values(stats).reduce((a: number, b: number) => a + b, 0);
   
   const modules = [
     { name: "Logic Solver", key: "Logic Solver" },

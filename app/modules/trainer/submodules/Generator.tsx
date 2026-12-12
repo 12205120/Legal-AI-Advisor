@@ -47,9 +47,11 @@ export interface GeneratorToSolverPayload {
 export default function Generator({
   onProceedToLogicSolver,
   onSolveWithLogicAI,
+  onArgueInCourtroom,
 }: {
   onProceedToLogicSolver?: (formattedText: string) => void;
   onSolveWithLogicAI?: (payload: GeneratorToSolverPayload) => void;
+  onArgueInCourtroom?: (scenario: ValidatedScenario) => void;
 }) {
   const [jurisdiction, setJurisdiction] = useState<Jurisdiction | "">("");
   const [legalDomain, setLegalDomain] = useState<LegalDomain | "">("");
@@ -785,6 +787,16 @@ export default function Generator({
                       className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#C6A463] hover:bg-[#DFC792] text-[#08111F] text-xs font-bold uppercase tracking-wider transition-colors"
                     >
                       Solve with Logic AI
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  )}
+                  {onArgueInCourtroom && (
+                    <button
+                      type="button"
+                      onClick={() => onArgueInCourtroom(scenario)}
+                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-[#C6A463]/40 bg-[#13233B] hover:border-[#C6A463] text-xs font-bold uppercase tracking-wider text-[#DFC792] transition-colors"
+                    >
+                      Argue in Virtual Court
                       <ArrowRight className="w-4 h-4" aria-hidden="true" />
                     </button>
                   )}

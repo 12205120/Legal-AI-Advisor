@@ -1,7 +1,9 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useSyncExternalStore } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useGesture } from "./GestureContext";
+
+const emptySubscribe = () => () => {};
 
 
 const STORAGE_KEY = "nyaya_gesture_demo_seen";
@@ -140,13 +142,14 @@ function AnimatedHandPalm({ color }: { color: string }) {
   );
 }
 
+const ONBOARDING_TABS = ["Trainer", "Mapper", "Bail", "Profile"];
+
 function AnimatedNavigation({ color }: { color: string }) {
-  const tabs = ["Trainer", "Mapper", "Bail", "Profile"];
   const [activeIdx, setActiveIdx] = useState(0);
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setActiveIdx((i) => (i + 1) % tabs.length);
+      setActiveIdx((i) => (i + 1) % ONBOARDING_TABS.length);
     }, 1000);
     return () => clearInterval(timer);
   }, []);
@@ -169,7 +172,7 @@ function AnimatedNavigation({ color }: { color: string }) {
           background: `${color}11`,
         }}
       />
-      {tabs.map((tab, i) => (
+      {ONBOARDING_TABS.map((tab, i) => (
         <motion.div
           key={tab}
           animate={{ color: i === activeIdx ? color : "rgba(255,255,255,0.4)" }}
@@ -199,84 +202,76 @@ function AnimatedNavigation({ color }: { color: string }) {
   );
 }
 
+const ONBOARDING_SLIDES: Slide[] = [
+  {
+    id: "welcome",
+    title: "✋ Touchless Control",
+    subtitle: "Control NYAYA AI with just your hand — no mouse needed",
+    color: "#00ffff",
+    duration: 3000,
+    animation: <AnimatedHandPoint color="#00ffff" />,
+  },
+  {
+    id: "point",
+    title: "👆 Point to Move",
+    subtitle: "Extend your index finger — the neon cursor follows your fingertip",
+    color: "#00ffff",
+    duration: 3500,
+    animation: <AnimatedHandPoint color="#00ffff" />,
+  },
+  {
+    id: "pinch",
+    title: "🤏 Pinch to Click",
+    subtitle: "Bring your thumb and index finger together for 0.6s to click any button",
+    color: "#ff00ff",
+    duration: 3500,
+    animation: <AnimatedHandPinch color="#ff00ff" />,
+  },
+  {
+    id: "palm",
+    title: "✋ Palm to Pause",
+    subtitle: "Open all five fingers flat — pauses gesture detection",
+    color: "#ffa500",
+    duration: 3000,
+    animation: <AnimatedHandPalm color="#ffa500" />,
+  },
+  {
+    id: "navigate",
+    title: "⚡ Navigate Instantly",
+    subtitle: "Point at any sidebar tab or button, then pinch — done!",
+    color: "#a855f7",
+    duration: 4000,
+    animation: <AnimatedNavigation color="#a855f7" />,
+  },
+];
+
 // ── Main Onboarding Component ────────────────────────────────────────────────
 
 export default function GestureOnboarding() {
-  const [isOpen, setIsOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState<boolean | null>(null);
   const [slide, setSlide] = useState(0);
   const [dismissed, setDismissed] = useState(false);
-  const [isMounted, setIsMounted] = useState(false);
+  const isMounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const { isActive } = useGesture();
 
-  // Only run on client
-  useEffect(() => { setIsMounted(true); }, []);
-
-
-  const slides: Slide[] = [
-    {
-      id: "welcome",
-      title: "✋ Touchless Control",
-      subtitle: "Control NYAYA AI with just your hand — no mouse needed",
-      color: "#00ffff",
-      duration: 3000,
-      animation: <AnimatedHandPoint color="#00ffff" />,
-    },
-    {
-      id: "point",
-      title: "👆 Point to Move",
-      subtitle: "Extend your index finger — the neon cursor follows your fingertip",
-      color: "#00ffff",
-      duration: 3500,
-      animation: <AnimatedHandPoint color="#00ffff" />,
-    },
-    {
-      id: "pinch",
-      title: "🤏 Pinch to Click",
-      subtitle: "Bring your thumb and index finger together for 0.6s to click any button",
-      color: "#ff00ff",
-      duration: 3500,
-      animation: <AnimatedHandPinch color="#ff00ff" />,
-    },
-    {
-      id: "palm",
-      title: "✋ Palm to Pause",
-      subtitle: "Open all five fingers flat — pauses gesture detection",
-      color: "#ffa500",
-      duration: 3000,
-      animation: <AnimatedHandPalm color="#ffa500" />,
-    },
-    {
-      id: "navigate",
-      title: "⚡ Navigate Instantly",
-      subtitle: "Point at any sidebar tab or button, then pinch — done!",
-      color: "#a855f7",
-      duration: 4000,
-      animation: <AnimatedNavigation color="#a855f7" />,
-    },
-  ];
-
-  // Show on first visit or when gesture mode first activates
-  useEffect(() => {
-    if (!isActive) return;
-    const seen = localStorage.getItem(STORAGE_KEY);
-    if (!seen && !dismissed) {
-      setIsOpen(true);
-    }
-  }, [isActive, dismissed]);
+  const slides = ONBOARDING_SLIDES;
+  const hasSeenStored = isMounted ? Boolean(localStorage.getItem(STORAGE_KEY)) : true;
+  const isOpen = manualOpen !== null ? manualOpen : Boolean(isActive && !hasSeenStored && !dismissed);
 
   // Auto-advance slides
   useEffect(() => {
     if (!isOpen) return;
+    const duration = ONBOARDING_SLIDES[slide].duration;
     const timer = setTimeout(() => {
-      if (slide < slides.length - 1) {
+      if (slide < ONBOARDING_SLIDES.length - 1) {
         setSlide((s) => s + 1);
       }
-    }, slides[slide].duration);
+    }, duration);
     return () => clearTimeout(timer);
-  }, [slide, isOpen, slides.length]);
+  }, [slide, isOpen]);
 
   const handleClose = () => {
-    setIsOpen(false);
+    setManualOpen(false);
     setDismissed(true);
     localStorage.setItem(STORAGE_KEY, "1");
   };
@@ -481,7 +476,7 @@ export default function GestureOnboarding() {
         <motion.button
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
-          onClick={() => { setSlide(0); setIsOpen(true); }}
+          onClick={() => { setSlide(0); setManualOpen(true); }}
           className="fixed z-[9997]"
           style={{
             bottom: 6,

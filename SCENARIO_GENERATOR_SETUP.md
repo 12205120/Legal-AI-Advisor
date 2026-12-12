@@ -27,7 +27,9 @@ Configure these in `.env.local` for local development or in Vercel Project Setti
 ```env
 # Supabase (required for persistent cloud accounts, history & RLS)
 NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
+# Enter your Supabase Publishable Key (sb_publishable_...) or Legacy Anon Key
+# (NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY is also supported as an alias)
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-publishable-key
 SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
 
 # Optional Server-Side AI Provider for Original Hypothetical Scenarios (pick one)
@@ -48,7 +50,7 @@ GROQ_API_KEY=
 
 ## 3. Database Migration Setup (Supabase)
 
-Apply the migrations in order in the Supabase SQL Editor (after `001_initial_schema.sql`, `002_rls_policies.sql`, `003_auth_trigger.sql`):
+Apply the migrations in order in the Supabase SQL Editor (after `001_nyaya_schema.sql`, `002_rls_policies.sql`, and optionally `003_seed_sample_data.sql`):
 
 1. Open `supabase/migrations/004_scenario_generator.sql` and run it in the **Supabase SQL Editor** (or via `supabase db push`).
 2. This creates:

@@ -51,19 +51,48 @@ const MEDIAPIPE_CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${ME
 const MEDIAPIPE_WASM = `${MEDIAPIPE_CDN}/wasm`;
 const MEDIAPIPE_MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
 
-function injectMediaPipeScript(): Promise<{ HandLandmarker: any; FilesetResolver: any }> {
+interface MediaPipeHandLandmarkerInstance {
+  detectForVideo: (
+    video: HTMLVideoElement,
+    timestamp: number
+  ) => { landmarks?: Landmark[][] } | null;
+  close?: () => void;
+}
+
+interface MediaPipeHandLandmarkerStatic {
+  createFromOptions: (
+    wasmFileset: unknown,
+    options: Record<string, unknown>
+  ) => Promise<MediaPipeHandLandmarkerInstance>;
+}
+
+interface MediaPipeFilesetResolverStatic {
+  forVisionTasks: (wasmPath: string) => Promise<unknown>;
+}
+
+interface WindowWithMediaPipe extends Window {
+  __mpHandLandmarker?: MediaPipeHandLandmarkerStatic;
+  __mpFilesetResolver?: MediaPipeFilesetResolverStatic;
+  __mpLoading?: boolean;
+}
+
+function injectMediaPipeScript(): Promise<{
+  HandLandmarker: MediaPipeHandLandmarkerStatic;
+  FilesetResolver: MediaPipeFilesetResolverStatic;
+}> {
+  const win = window as WindowWithMediaPipe;
   return new Promise((resolve, reject) => {
     // Already fully loaded
-    if ((window as any).__mpHandLandmarker && (window as any).__mpFilesetResolver) {
-      resolve({ HandLandmarker: (window as any).__mpHandLandmarker, FilesetResolver: (window as any).__mpFilesetResolver });
+    if (win.__mpHandLandmarker && win.__mpFilesetResolver) {
+      resolve({ HandLandmarker: win.__mpHandLandmarker, FilesetResolver: win.__mpFilesetResolver });
       return;
     }
 
     // Currently loading – attach to the ready event
-    if ((window as any).__mpLoading) {
+    if (win.__mpLoading) {
       const onReady = () => {
-        if ((window as any).__mpHandLandmarker) {
-          resolve({ HandLandmarker: (window as any).__mpHandLandmarker, FilesetResolver: (window as any).__mpFilesetResolver });
+        if (win.__mpHandLandmarker && win.__mpFilesetResolver) {
+          resolve({ HandLandmarker: win.__mpHandLandmarker, FilesetResolver: win.__mpFilesetResolver });
         } else {
           reject(new Error("MediaPipe script loaded but classes not found on window"));
         }
@@ -72,7 +101,7 @@ function injectMediaPipeScript(): Promise<{ HandLandmarker: any; FilesetResolver
       return;
     }
 
-    (window as any).__mpLoading = true;
+    win.__mpLoading = true;
     console.log("[GestureController] Injecting MediaPipe ES module from CDN…");
 
     const s = document.createElement("script");
@@ -88,15 +117,15 @@ function injectMediaPipeScript(): Promise<{ HandLandmarker: any; FilesetResolver
 
     s.onerror = (e) => {
       console.error("[GestureController] Script injection failed:", e);
-      (window as any).__mpLoading = false;
+      win.__mpLoading = false;
       reject(new Error("Failed to inject MediaPipe ES module from CDN"));
     };
 
     document.head.appendChild(s);
 
     window.addEventListener("__mpReady", () => {
-      if ((window as any).__mpHandLandmarker) {
-        resolve({ HandLandmarker: (window as any).__mpHandLandmarker, FilesetResolver: (window as any).__mpFilesetResolver });
+      if (win.__mpHandLandmarker && win.__mpFilesetResolver) {
+        resolve({ HandLandmarker: win.__mpHandLandmarker, FilesetResolver: win.__mpFilesetResolver });
       } else {
         reject(new Error("MediaPipe script ran but HandLandmarker missing"));
       }
@@ -115,7 +144,7 @@ export default function GestureController() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
-  const landmarkerRef = useRef<any>(null);
+  const landmarkerRef = useRef<MediaPipeHandLandmarkerInstance | null>(null);
   const lastClickRef = useRef<number>(0);
   const pinchStartRef = useRef<number>(0);
   const smooth = useRef({ x: 400, y: 300 });
@@ -178,13 +207,13 @@ export default function GestureController() {
   }, []);
 
   // ── Inference loop ──────────────────────────────────────────────────────
-  const startLoop = useCallback((landmarker: any) => {
+  const startLoop = useCallback((landmarker: MediaPipeHandLandmarkerInstance) => {
     const loop = () => {
       if (!videoRef.current) return;
       try {
         if (videoRef.current.readyState >= 2) {
           const results = landmarker.detectForVideo(videoRef.current, performance.now());
-          if (results?.landmarks?.length > 0) {
+          if (results?.landmarks && results.landmarks.length > 0) {
             const lm: Landmark[] = results.landmarks[0];
             const rawX = (1 - lm[INDEX_TIP].x) * window.innerWidth;
             const rawY = lm[INDEX_TIP].y * window.innerHeight;
@@ -215,7 +244,7 @@ export default function GestureController() {
             updateGestureState({ gesture: "NONE", isPinching: false, confidence: 0 });
           }
         }
-      } catch (_) { /* silent */ }
+      } catch { /* silent */ }
       rafRef.current = requestAnimationFrame(loop);
     };
     rafRef.current = requestAnimationFrame(loop);
@@ -264,8 +293,9 @@ export default function GestureController() {
       await new Promise<void>((res) => { video!.onloadeddata = () => res(); });
 
       startLoop(handLandmarker);
-    } catch (err: any) {
-      console.error("GestureController:", err?.message || err);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("GestureController:", msg);
       updateGestureState({ isActive: false });
     }
   }, [startLoop, updateGestureState, pipStream]);
@@ -276,7 +306,7 @@ export default function GestureController() {
     if (streamRef.current) { streamRef.current.getTracks().forEach(t => t.stop()); streamRef.current = null; }
     pipStream.current = null;
     if (videoRef.current) { videoRef.current.srcObject = null; videoRef.current.remove(); videoRef.current = null; }
-    if (landmarkerRef.current) { try { landmarkerRef.current.close?.(); } catch (_) {} landmarkerRef.current = null; }
+    if (landmarkerRef.current) { try { landmarkerRef.current.close?.(); } catch {} landmarkerRef.current = null; }
     updateGestureState({ cursorX: -200, cursorY: -200, gesture: "NONE", isPinching: false, confidence: 0 });
   }, [updateGestureState, pipStream]);
 

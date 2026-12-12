@@ -36,11 +36,12 @@ Includes verified official Indian statutes and selected Supreme Court precedents
 
 ## 3. PostgreSQL + pgvector Setup (Supabase)
 
-1. Run migrations `001`–`005`, then execute `supabase/migrations/006_legal_knowledge_engine.sql` in the **Supabase SQL Editor**.
-2. This enables `pgvector`, creates `public.knowledge_documents` and `public.knowledge_chunks` (with `tsvector` GIN + `pgvector` HNSW cosine indexes), enforces strict RLS, and registers the `public.search_knowledge_chunks` hybrid retrieval RPC.
-3. Set `.env.local` server keys:
+1. Run `001_nyaya_schema.sql`, `002_rls_policies.sql`, `003_seed_sample_data.sql` *(optional)*, `004_scenario_generator.sql`, and `005_logic_solver.sql`, then execute `supabase/migrations/006_legal_knowledge_engine.sql` in the **Supabase SQL Editor**.
+2. *(Optional)* Run `supabase/migrations/007_seed_curated_knowledge.sql` afterwards if you want the 17 curated starter Indian law documents and 57 `pgvector` chunks loaded directly into PostgreSQL (`ON CONFLICT (id) DO NOTHING`).
+3. This enables `pgvector`, creates `public.knowledge_documents` and `public.knowledge_chunks` (with `tsvector` GIN + `pgvector` HNSW cosine indexes), enforces strict RLS, and registers the `public.search_knowledge_chunks` hybrid retrieval RPC.
+4. Set `.env.local` server keys:
    - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` *(accepts your Supabase Publishable Key or Legacy Anon Key; `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is also accepted)*
    - `SUPABASE_SERVICE_ROLE_KEY`
    - `ADMIN_VERIFICATION_SECRET` (strong random server secret for admin review automation)
 
