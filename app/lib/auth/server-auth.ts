@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server";
 import type { User } from "@supabase/supabase-js";
 import { createServerSupabaseClient } from "../supabase/server";
-import { isSupabaseConfigured } from "../supabase/config";
+import { getSupabasePublicConfig } from "../supabase/config";
 
 export type AppRole = "student" | "legal_trainee" | "advocate" | "judge" | "admin";
 export type VerificationStatus = "unverified" | "pending" | "verified" | "rejected";
+export type SupabaseConnectionState =
+  | "configuration_missing"
+  | "connection_error"
+  | "authentication_required"
+  | "connected";
 
 export interface UserProfile {
   id: string;
@@ -35,59 +40,105 @@ export function hasVerifiedProfessionalPrivilege(profile: UserProfile | null): b
 
 export async function getServerAuthContext(): Promise<{
   configured: boolean;
+  connected: boolean;
+  connectionState: SupabaseConnectionState;
   user: User | null;
   profile: UserProfile | null;
   error: string | null;
 }> {
-  if (!isSupabaseConfigured()) {
+  const pubCfg = getSupabasePublicConfig();
+  if (!pubCfg.configured) {
     return {
       configured: false,
+      connected: false,
+      connectionState: "configuration_missing",
       user: null,
       profile: null,
-      error: "Supabase environment variables are not configured.",
+      error: pubCfg.configError || "Supabase environment variables are not configured.",
     };
   }
 
-  const supabase = await createServerSupabaseClient();
-  if (!supabase) {
-    return { configured: false, user: null, profile: null, error: "Supabase client unavailable." };
-  }
+  try {
+    const supabase = await createServerSupabaseClient();
+    if (!supabase) {
+      return {
+        configured: true,
+        connected: false,
+        connectionState: "connection_error",
+        user: null,
+        profile: null,
+        error: "Supabase client could not be initialized.",
+      };
+    }
 
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+    // Verify live reachability of the Supabase database & key (safe public read under RLS)
+    const { error: pingError } = await supabase
+      .from("universities")
+      .select("id", { head: true, count: "exact" })
+      .limit(1);
 
-  if (authError || !user) {
+    if (pingError) {
+      return {
+        configured: true,
+        connected: false,
+        connectionState: "connection_error",
+        user: null,
+        profile: null,
+        error: `Supabase database unreachable: ${pingError.message}`,
+      };
+    }
+
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return {
+        configured: true,
+        connected: true,
+        connectionState: "authentication_required",
+        user: null,
+        profile: null,
+        error: authError?.message || null,
+      };
+    }
+
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", user.id)
+      .single();
+
+    if (profileError || !profile) {
+      return {
+        configured: true,
+        connected: true,
+        connectionState: "connection_error",
+        user,
+        profile: null,
+        error: profileError?.message || "Authenticated user profile row could not be loaded.",
+      };
+    }
+
     return {
       configured: true,
-      user: null,
-      profile: null,
-      error: authError?.message || null,
-    };
-  }
-
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .single();
-
-  if (profileError) {
-    return {
-      configured: true,
+      connected: true,
+      connectionState: "connected",
       user,
+      profile: profile as UserProfile,
+      error: null,
+    };
+  } catch (err: unknown) {
+    return {
+      configured: true,
+      connected: false,
+      connectionState: "connection_error",
+      user: null,
       profile: null,
-      error: profileError.message,
+      error: err instanceof Error ? err.message : "Failed to connect to Supabase.",
     };
   }
-
-  return {
-    configured: true,
-    user,
-    profile: profile as UserProfile,
-    error: null,
-  };
 }
 
 export async function requireAuthenticatedUser(): Promise<
@@ -104,6 +155,21 @@ export async function requireAuthenticatedUser(): Promise<
           status: "unconfigured",
           error:
             "Supabase is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to enable live persistence.",
+        },
+        { status: 503 }
+      ),
+    };
+  }
+
+  if (!ctx.connected) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          status: "connection_error",
+          error:
+            ctx.error ||
+            "Supabase credentials are configured, but the live database connection could not be verified.",
         },
         { status: 503 }
       ),
