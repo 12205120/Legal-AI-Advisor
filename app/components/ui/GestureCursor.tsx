@@ -1,13 +1,13 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useGesture } from "./GestureContext";
 
+const emptySubscribe = () => () => {};
+
 /** Safe client-side-only hook: returns false on SSR, true after mount */
 function useIsMounted() {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => { setMounted(true); }, []);
-  return mounted;
+  return useSyncExternalStore(emptySubscribe, () => true, () => false);
 }
 
 const gestureLabels: Record<string, string> = {
@@ -55,9 +55,9 @@ function HandIcon({ color, gesture }: { color: string; gesture: string }) {
 export default function GestureCursor() {
   const { cursorX, cursorY, gesture, isPinching, isActive, pipStream, confidence } = useGesture();
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [handDetected, setHandDetected] = useState(false);
   const [winWidth, setWinWidth] = useState(1200);
   const isMounted = useIsMounted();
+  const handDetected = gesture !== "NONE" && confidence > 0;
 
   const color = gestureColors[gesture] || "#00ffff";
 
@@ -68,11 +68,6 @@ export default function GestureCursor() {
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
   }, []);
-
-  // Track hand detection state
-  useEffect(() => {
-    setHandDetected(gesture !== "NONE" && confidence > 0);
-  }, [gesture, confidence]);
 
   // Attach the shared camera stream from GestureController to PiP video
   useEffect(() => {

@@ -57,6 +57,10 @@ create table if not exists public.knowledge_chunks (
 create index if not exists idx_knowledge_docs_verified
   on public.knowledge_documents(verification_status, jurisdiction, legal_domain);
 
+drop trigger if exists trg_knowledge_docs_updated_at on public.knowledge_documents;
+create trigger trg_knowledge_docs_updated_at before update on public.knowledge_documents
+  for each row execute function public.set_updated_at();
+
 create index if not exists idx_knowledge_chunks_doc
   on public.knowledge_chunks(document_id, chunk_index);
 

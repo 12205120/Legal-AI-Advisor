@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Companion Python / legacy standalone backend directories outside active Next.js frontend:
+    "backend/**",
+    "backend-node/**",
   ]),
 ]);
 

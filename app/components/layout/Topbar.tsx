@@ -34,7 +34,38 @@ export default function Topbar({
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`${getBackendUrl()}/health`)
+    const backendUrl = getBackendUrl();
+
+    if (!backendUrl) {
+      fetch("/api/mapper", { cache: "no-store" })
+        .then((r) => {
+          if (cancelled) return;
+          if (r.ok) {
+            setEngineOnline(true);
+            setEngineLabel("Next.js Judicial Engine · Active");
+          } else {
+            setEngineOnline(false);
+            setEngineLabel("Client Reference Mode");
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setEngineOnline(false);
+            setEngineLabel("Client Reference Mode");
+          }
+        });
+
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const signal =
+      typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+        ? AbortSignal.timeout(3500)
+        : undefined;
+
+    fetch(`${backendUrl}/health`, { signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled) return;

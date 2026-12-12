@@ -76,11 +76,26 @@ export default function Assessment() {
 
     const fallbackQuestion = (localQuestions[law] && localQuestions[law][0]) || defaultQuestion;
 
+    const backendUrl = getBackendUrl();
+    if (!backendUrl) {
+      setQuestionData(fallbackQuestion);
+      setLoading(false);
+      import("@/app/lib/history").then((m) => {
+        m.addHistory("Assessment", `Completed ${difficulty} assessment on ${law}`);
+      });
+      return;
+    }
+
     try {
-      const res = await fetch(`${getBackendUrl()}/generate_assessment`, {
+      const signal =
+        typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+          ? AbortSignal.timeout(8000)
+          : undefined;
+      const res = await fetch(`${backendUrl}/generate_assessment`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ law, difficulty }),
+        signal,
       });
       if (res.ok) {
         const data = await res.json();

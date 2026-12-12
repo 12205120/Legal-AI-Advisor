@@ -6,6 +6,8 @@ import { useGesture } from "../../components/ui/GestureContext";
 import Solve from "./submodules/Solve";
 import Generator, { type GeneratorToSolverPayload } from "./submodules/Generator";
 import { toScenarioContext, type LogicSolverScenarioContext } from "../../lib/logic_solver/schema";
+import { fromValidatedScenarioToCourtBrief, type CourtScenarioBrief } from "../../lib/court/schema";
+import type { ValidatedScenario } from "../../lib/scenario/schema";
 import Library from "./submodules/Library";
 import Assessment from "./submodules/Assessment";
 import Virtual from "./submodules/Virtual";
@@ -36,6 +38,10 @@ export default function TrainerModule({
   const [solverHandoff, setSolverHandoff] = useState<{
     scenario: LogicSolverScenarioContext;
     draftAnswer?: string;
+    handoffVersion: number;
+  } | null>(null);
+  const [courtHandoff, setCourtHandoff] = useState<{
+    scenario: CourtScenarioBrief;
     handoffVersion: number;
   } | null>(null);
   const { cursorX, cursorY, isPinching, isActive } = useGesture();
@@ -76,6 +82,14 @@ export default function TrainerModule({
       handoffVersion: (prev?.handoffVersion ?? 0) + 1,
     }));
     setActive("logic");
+  };
+
+  const handleArgueInCourtroom = (scenario: ValidatedScenario) => {
+    setCourtHandoff((prev) => ({
+      scenario: fromValidatedScenarioToCourtBrief(scenario),
+      handoffVersion: (prev?.handoffVersion ?? 0) + 1,
+    }));
+    setActive("court");
   };
 
   return (
@@ -123,7 +137,10 @@ export default function TrainerModule({
       {/* Content */}
       <div className="mt-6" role="tabpanel">
         {active === "generator" && (
-          <Generator onSolveWithLogicAI={handleSolveWithLogicAI} />
+          <Generator
+            onSolveWithLogicAI={handleSolveWithLogicAI}
+            onArgueInCourtroom={handleArgueInCourtroom}
+          />
         )}
         {active === "logic" && (
           <Solve
@@ -135,7 +152,13 @@ export default function TrainerModule({
         )}
         {active === "library" && <Library />}
         {active === "assessment" && <Assessment />}
-        {active === "court" && <Virtual />}
+        {active === "court" && (
+          <Virtual
+            key={courtHandoff ? `${courtHandoff.scenario.id}-${courtHandoff.handoffVersion}` : "default-court"}
+            initialScenario={courtHandoff?.scenario || null}
+            onResetHandoff={() => setCourtHandoff(null)}
+          />
+        )}
       </div>
     </div>
   );
