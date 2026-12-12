@@ -5,17 +5,24 @@ import {
   AlertTriangle,
   BadgeCheck,
   Briefcase,
+  CheckCircle2,
   Clock,
   GraduationCap,
   KeyRound,
   LogOut,
+  RefreshCw,
+  Save,
   Scale,
   ShieldAlert,
   ShieldCheck,
   User,
 } from "lucide-react";
 import { EmptyState, ErrorState, LoadingState } from "@/app/components/ui/StateDisplay";
-import type { AppRole, UserProfile } from "@/app/lib/auth/server-auth";
+import type {
+  AppRole,
+  SupabaseConnectionState,
+  UserProfile,
+} from "@/app/lib/auth/server-auth";
 import { DEMO_PERSONAS, DEMO_SAMPLE_RECORDS } from "@/app/lib/demo_data";
 
 const lawColleges = [
@@ -63,10 +70,22 @@ const ROLE_LABELS: Record<AppRole, string> = {
 };
 
 export default function ProfileModule() {
-  const [supabaseConfigured, setSupabaseConfigured] = useState<boolean | null>(null);
+  const [connectionState, setConnectionState] = useState<SupabaseConnectionState | "checking">(
+    "checking"
+  );
+  const [connectionDetail, setConnectionDetail] = useState("");
   const [checkingSession, setCheckingSession] = useState(true);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isDemoMode, setIsDemoMode] = useState(false);
+
+  // Editable profile details state
+  const [editFirstName, setEditFirstName] = useState("");
+  const [editLastName, setEditLastName] = useState("");
+  const [editCollegeName, setEditCollegeName] = useState("");
+  const [editRegistrationNo, setEditRegistrationNo] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileSaveMsg, setProfileSaveMsg] = useState("");
+  const [profileSaveErr, setProfileSaveErr] = useState("");
 
   const [authMode, setAuthMode] = useState<AuthMode>("login");
   const [selectedSignupRole, setSelectedSignupRole] = useState<Exclude<AppRole, "admin"> | null>(
@@ -100,15 +119,41 @@ export default function ProfileModule() {
   const [userHistory, setUserHistory] = useState<HistoryItem[]>([]);
   const [usageStats, setUsageStats] = useState<UsageStatItem[]>([]);
 
+  const syncEditFields = (p: UserProfile) => {
+    setEditFirstName(p.first_name || "");
+    setEditLastName(p.last_name || "");
+    setEditCollegeName(p.college_name || "");
+    setEditRegistrationNo(p.registration_no || "");
+    setProfileSaveMsg("");
+    setProfileSaveErr("");
+  };
+
   const loadSession = useCallback(async () => {
     setCheckingSession(true);
     try {
       const res = await fetch("/api/auth/me", { cache: "no-store" });
+      if (!res.ok) {
+        setConnectionState("connection_error");
+        setConnectionDetail(`Auth status check returned HTTP ${res.status}.`);
+        setProfile(null);
+        return;
+      }
+
       const data = await res.json();
-      setSupabaseConfigured(Boolean(data.configured));
+      const nextState: SupabaseConnectionState =
+        data.connectionState ||
+        (data.configured
+          ? data.authenticated
+            ? "connected"
+            : "authentication_required"
+          : "configuration_missing");
+
+      setConnectionState(nextState);
+      setConnectionDetail(typeof data.message === "string" ? data.message : "");
 
       if (data.authenticated && data.profile) {
         setProfile(data.profile);
+        syncEditFields(data.profile);
         setIsDemoMode(false);
         localStorage.setItem(
           "nyaya_user",
@@ -130,7 +175,8 @@ export default function ProfileModule() {
         setProfile(null);
       }
     } catch {
-      setSupabaseConfigured(false);
+      setConnectionState("connection_error");
+      setConnectionDetail("Could not reach /api/auth/me to verify Supabase session.");
     } finally {
       setCheckingSession(false);
     }
@@ -153,9 +199,60 @@ export default function ProfileModule() {
   const enterDemoPersona = (personaKey: Exclude<AppRole, "admin">) => {
     const demo = DEMO_PERSONAS[personaKey];
     setProfile(demo.profile);
+    syncEditFields(demo.profile);
     setIsDemoMode(true);
     setAuthError("");
     setAuthSuccess("");
+  };
+
+  const handleSaveProfileDetails = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile) return;
+    setProfileSaveMsg("");
+    setProfileSaveErr("");
+
+    if (!editFirstName.trim()) {
+      setProfileSaveErr("First name cannot be blank.");
+      return;
+    }
+
+    if (isDemoMode) {
+      setProfile({
+        ...profile,
+        first_name: editFirstName.trim(),
+        last_name: editLastName.trim(),
+        college_name: editCollegeName.trim() || null,
+        registration_no: editRegistrationNo.trim() || null,
+      });
+      setProfileSaveMsg("[DEMO MODE] Updated sample profile locally (not saved to Supabase).");
+      return;
+    }
+
+    setSavingProfile(true);
+    try {
+      const res = await fetch("/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          first_name: editFirstName.trim(),
+          last_name: editLastName.trim(),
+          college_name: editCollegeName.trim(),
+          registration_no: editRegistrationNo.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.status !== "success" || !data.profile) {
+        setProfileSaveErr(data.error || "Could not update profile details.");
+        return;
+      }
+      setProfile(data.profile);
+      syncEditFields(data.profile);
+      setProfileSaveMsg("Profile updated securely in Supabase.");
+    } catch {
+      setProfileSaveErr("Network error updating profile.");
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
@@ -419,6 +516,112 @@ export default function ProfileModule() {
           </div>
         )}
 
+        {/* Editable Profile Information */}
+        <div className="glass-navy rounded-3xl p-6 sm:p-8 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-[11px] font-mono uppercase tracking-widest text-[#C6A463]">
+                Profile Details
+              </div>
+              <h2 className="font-serif-display text-2xl font-bold text-[#FAF8F3]">
+                Account &amp; Academic Details
+              </h2>
+            </div>
+            <span className="text-[11px] font-mono text-[#F7F4EC]/55">
+              Role &amp; verification fields are server-managed
+            </span>
+          </div>
+
+          <form onSubmit={handleSaveProfileDetails} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="profile-edit-first"
+                  className="block text-[11px] font-mono uppercase text-[#C6A463]"
+                >
+                  First Name
+                </label>
+                <input
+                  id="profile-edit-first"
+                  type="text"
+                  required
+                  value={editFirstName}
+                  onChange={(e) => setEditFirstName(e.target.value)}
+                  className="w-full bg-[#08111F] border border-[#C6A463]/25 p-3 rounded-xl text-sm text-[#FAF8F3] focus:border-[#C6A463] focus:outline-none"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="profile-edit-last"
+                  className="block text-[11px] font-mono uppercase text-[#C6A463]"
+                >
+                  Last Name
+                </label>
+                <input
+                  id="profile-edit-last"
+                  type="text"
+                  value={editLastName}
+                  onChange={(e) => setEditLastName(e.target.value)}
+                  className="w-full bg-[#08111F] border border-[#C6A463]/25 p-3 rounded-xl text-sm text-[#FAF8F3] focus:border-[#C6A463] focus:outline-none"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="profile-edit-college"
+                  className="block text-[11px] font-mono uppercase text-[#C6A463]"
+                >
+                  Institution / Chambers
+                </label>
+                <input
+                  id="profile-edit-college"
+                  type="text"
+                  value={editCollegeName}
+                  onChange={(e) => setEditCollegeName(e.target.value)}
+                  placeholder="Optional"
+                  className="w-full bg-[#08111F] border border-[#C6A463]/25 p-3 rounded-xl text-sm text-[#FAF8F3] focus:border-[#C6A463] focus:outline-none"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="profile-edit-reg"
+                  className="block text-[11px] font-mono uppercase text-[#C6A463]"
+                >
+                  Registration No.
+                </label>
+                <input
+                  id="profile-edit-reg"
+                  type="text"
+                  value={editRegistrationNo}
+                  onChange={(e) => setEditRegistrationNo(e.target.value)}
+                  placeholder="Optional"
+                  className="w-full bg-[#08111F] border border-[#C6A463]/25 p-3 rounded-xl text-sm text-[#FAF8F3] focus:border-[#C6A463] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {profileSaveErr && <ErrorState title="Profile Update Error" message={profileSaveErr} />}
+            {profileSaveMsg && (
+              <div className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-400/35 text-xs text-emerald-200">
+                {profileSaveMsg}
+              </div>
+            )}
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={savingProfile}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#C6A463] hover:bg-[#DFC792] disabled:opacity-50 text-[#08111F] text-xs font-bold uppercase tracking-wider"
+              >
+                <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                {savingProfile ? "Saving..." : "Save Profile Changes"}
+              </button>
+            </div>
+          </form>
+        </div>
+
         {/* Stats */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {stats.map((stat) => (
@@ -672,13 +875,18 @@ export default function ProfileModule() {
   return (
     <div className="min-h-[70vh] flex items-center justify-center py-6">
       <div className="w-full max-w-2xl space-y-5">
-        {supabaseConfigured === false && (
+        {connectionState === "configuration_missing" && (
           <div className="rounded-2xl border border-amber-400/35 bg-amber-950/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="text-xs text-[#F7F4EC]/80 leading-relaxed">
-              <strong className="text-amber-200">Supabase Not Connected Yet:</strong> Configure{" "}
-              <code className="font-mono text-[#DFC792]">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
-              <code className="font-mono text-[#DFC792]">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> in{" "}
-              <code className="font-mono">.env.local</code>, or preview role workflows in Demo Mode.
+            <div className="text-xs text-[#F7F4EC]/80 leading-relaxed space-y-1">
+              <div>
+                <strong className="text-amber-200">Supabase Not Connected Yet:</strong> Configure{" "}
+                <code className="font-mono text-[#DFC792]">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
+                <code className="font-mono text-[#DFC792]">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> in{" "}
+                <code className="font-mono">.env.local</code>, or preview role workflows in Demo Mode.
+              </div>
+              {connectionDetail && (
+                <div className="text-[11px] font-mono text-amber-200/80">{connectionDetail}</div>
+              )}
             </div>
             <button
               type="button"
@@ -687,6 +895,49 @@ export default function ProfileModule() {
             >
               Try Demo Mode
             </button>
+          </div>
+        )}
+
+        {connectionState === "connection_error" && (
+          <div className="rounded-2xl border border-rose-400/40 bg-rose-950/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-xs text-[#F7F4EC]/85 leading-relaxed space-y-1">
+              <div className="font-semibold text-rose-200">
+                Supabase Connection Error (Credentials Found, Service Unreachable)
+              </div>
+              <div>
+                {connectionDetail ||
+                  "Unable to reach your live Supabase project. Verify internet connectivity, project status, and API key validity."}
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={loadSession}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#C6A463]/40 bg-[#08111F] text-xs font-semibold text-[#DFC792]"
+              >
+                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                Retry
+              </button>
+              <button
+                type="button"
+                onClick={() => enterDemoPersona("student")}
+                className="px-3.5 py-2 rounded-xl bg-[#C6A463] hover:bg-[#DFC792] text-[#08111F] text-xs font-bold"
+              >
+                Demo Mode
+              </button>
+            </div>
+          </div>
+        )}
+
+        {connectionState === "authentication_required" && (
+          <div className="rounded-2xl border border-emerald-400/30 bg-emerald-950/20 px-4 py-3 flex items-center justify-between gap-3 text-xs text-emerald-100">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
+              <span>
+                <strong>Supabase Connected:</strong> Live project &amp; database verified. Sign in or
+                register to access your persistent profile.
+              </span>
+            </div>
           </div>
         )}
 
