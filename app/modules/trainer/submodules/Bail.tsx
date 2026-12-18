@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import jsPDF from "jspdf";
-import { Archive, Download, FileSignature, Scale, ShieldCheck, Trash2 } from "lucide-react";
+import { AlertTriangle, Archive, Download, ExternalLink, FileSignature, Scale, ShieldCheck, Trash2 } from "lucide-react";
 import { useGesture } from "../../../components/ui/GestureContext";
 import {
   getBailApplications,
@@ -9,13 +9,22 @@ import {
   deleteBailApplication,
   BailApplication,
 } from "../../../lib/bail_store";
-import { LegalService } from "../../../lib/legal_service";
 import { EmptyState, ErrorState, LoadingState } from "../../../components/ui/StateDisplay";
+
+interface BailReference {
+  title: string;
+  sectionOrCitation: string;
+  sourceUrl: string;
+}
 
 interface BailData {
   bailType: string;
   reason: string;
   draftTemplate: string;
+  verifiedReferences?: BailReference[];
+  temporalNotes?: string[];
+  advocateReviewWarning?: string;
+  sourceMode?: string;
   error?: string;
 }
 
@@ -179,39 +188,62 @@ export default function Bail() {
       );
       return;
     }
+    if (caseDescription.trim().length < 15) {
+      setValidationError(
+        "Please provide a Case Summary of at least 15 characters so statutory bail provisions can be accurately assessed."
+      );
+      return;
+    }
     setValidationError("");
     setLoading(true);
     setBailResult(null);
     setDraftContent("");
     setSavedMsg("");
 
-    const groundsText = selectedGrounds.length
-      ? `\n\nGrounds for bail: ${selectedGrounds.join(", ")}`
-      : "";
-
     try {
-      const data = await LegalService.suggestBail(
-        applicantName,
-        idNumber,
-        `${caseDescription}${groundsText}\nFIR: ${firNumber}, Charges: ${charges}`
-      );
+      const res = await fetch("/api/bail/draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          applicantName: applicantName.trim(),
+          idNumber: idNumber.trim(),
+          firNumber: firNumber.trim() || undefined,
+          policeStation: policeStation.trim() || undefined,
+          charges: charges.trim() || undefined,
+          caseDescription: caseDescription.trim(),
+          selectedGrounds,
+          saveToCloud: false,
+        }),
+      });
+      const data = await res.json();
 
-      if (!data || data.error) throw new Error(data?.error || "Backend AI unavailable");
-      setBailResult(data);
+      if (!res.ok || data?.status === "invalid_input" || data?.status === "error" || data?.error) {
+        setBailResult({
+          bailType: "",
+          reason: "",
+          draftTemplate: "",
+          error: data?.error || "Unable to verify bail provisions for the submitted record.",
+        });
+        return;
+      }
+
+      setBailResult({
+        bailType: data.bailType,
+        reason: data.reason,
+        draftTemplate: data.draftTemplate,
+        verifiedReferences: Array.isArray(data.verifiedReferences) ? data.verifiedReferences : [],
+        temporalNotes: Array.isArray(data.temporalNotes) ? data.temporalNotes : [],
+        advocateReviewWarning: data.advocateReviewWarning,
+        sourceMode: data.sourceMode,
+      });
       if (data.draftTemplate) setDraftContent(data.draftTemplate);
     } catch {
-      const fallbackBailType =
-        charges.includes("Murder") || charges.includes("302") || charges.includes("103")
-          ? "Regular Bail (Sec 480 BNSS)"
-          : "Anticipatory Bail (Sec 482 BNSS)";
-      const draft = `IN THE COURT OF SESSIONS / HIGH COURT\n\nIN THE MATTER OF:\n${applicantName} (ID: ${idNumber}) ... APPLICANT\nVS.\nTHE STATE ... RESPONDENT\n\nFIR NO: ${firNumber || "N/A"}\nPOLICE STATION: ${policeStation || "N/A"}\nCHARGES: ${charges || "N/A"}\n\nBAIL APPLICATION UNDER SECTION 480 / 482 OF BHARATIYA NAGARIK SURAKSHA SANHITA (BNSS)\n\nMOST RESPECTFULLY SHOWETH:\n1. That the Applicant is innocent and has been falsely implicated in the present matter.\n2. Case Facts: ${caseDescription}\n3. That the Applicant satisfies the statutory criteria under BNSS Chapter XXXV. Grounds: ${selectedGrounds.join(", ") || "Cooperation with investigation and absence of flight risk"}.\n\nPRAYER:\nIt is respectfully prayed that this Hon'ble Court may be pleased to release the Applicant on bail in terms of BNSS provisions.\n\nADVOCATE FOR APPLICANT`;
       setBailResult({
-        bailType: fallbackBailType,
-        reason:
-          "BNSS Statutory Evaluation: Preliminary criteria assessed under BNSS Chapter XXXV (Sections 479, 480, 482).",
-        draftTemplate: draft,
+        bailType: "",
+        reason: "",
+        draftTemplate: "",
+        error: "Network error reaching the server Bail Drafting Engine. Please try again.",
       });
-      setDraftContent(draft);
     } finally {
       setLoading(false);
     }
@@ -519,6 +551,46 @@ export default function Bail() {
                         </p>
                       </div>
                     </div>
+
+                    {bailResult.advocateReviewWarning && (
+                      <div className="p-4 rounded-xl bg-amber-950/35 border border-amber-400/35 flex items-start gap-3">
+                        <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
+                        <p className="text-xs text-amber-100/90 leading-relaxed">
+                          {bailResult.advocateReviewWarning}
+                        </p>
+                      </div>
+                    )}
+
+                    {bailResult.verifiedReferences && bailResult.verifiedReferences.length > 0 && (
+                      <div className="p-4 rounded-xl bg-[#08111F]/90 border border-[#C6A463]/25 space-y-2.5">
+                        <div className="text-[11px] font-mono uppercase tracking-wider text-[#C6A463]">
+                          Verified Statutory Authorities &amp; Sources
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {bailResult.verifiedReferences.map((ref, idx) => (
+                            <a
+                              key={`${ref.sectionOrCitation}-${idx}`}
+                              href={ref.sourceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B172B] border border-[#C6A463]/25 hover:border-[#C6A463]/55 text-xs text-[#FAF8F3] transition-colors"
+                            >
+                              <span>
+                                {ref.title} · {ref.sectionOrCitation}
+                              </span>
+                              <ExternalLink className="w-3 h-3 text-[#C6A463]" aria-hidden="true" />
+                            </a>
+                          ))}
+                        </div>
+                        {bailResult.temporalNotes && bailResult.temporalNotes.length > 0 && (
+                          <div className="pt-1 space-y-1 text-[11px] text-[#F7F4EC]/65">
+                            {bailResult.temporalNotes.map((note, idx) => (
+                              <p key={idx}>• {note}</p>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     <div className="p-6 rounded-2xl bg-[#08111F]/80 border border-[#C6A463]/25 space-y-4">
                       <div className="flex flex-wrap justify-between items-center gap-3">

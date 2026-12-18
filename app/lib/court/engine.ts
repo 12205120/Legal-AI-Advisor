@@ -1,3 +1,5 @@
+import { resolveJurisdictionProfile } from "../intelligence/jurisdictions";
+import { callServerIntelligenceLlm } from "../intelligence/llm_gateway";
 import {
   EDUCATIONAL_SIMULATION_DISCLAIMER,
   getOppositeRole,
@@ -19,20 +21,23 @@ function extractUnknownCaseCitations(text: string, scenario: CourtScenarioBrief)
     ].map((x) => x.toLowerCase())
   );
 
-  // Detect standard Indian reporter patterns e.g., (2024) 5 SCC 123 or AIR 2019 SC 401
-  const reporterMatches =
-    text.match(/(?:\(\d{4}\)\s+\d+\s+SCC\s+\d+|AIR\s+\d{4}\s+(?:SC|HC|[A-Z][a-z]+)\s+\d+|\d{4}\s+SCC\s+OnLine\s+\w+\s+\d+)/g) ||
-    [];
-
-  const unknown: string[] = [];
-  for (const cite of reporterMatches) {
-    const low = cite.toLowerCase();
-    const isVerified = Array.from(knownLower).some((k) => k.includes(low) || low.includes(k));
-    if (!isVerified) {
-      unknown.push(cite);
+  const { profile } = resolveJurisdictionProfile(
+    scenario.country === "India" ? "IN-SC" : "INTL-COMPARATIVE"
+  );
+  const detected: string[] = [];
+  for (const pat of profile.citationPatterns) {
+    const regex = new RegExp(pat.source, pat.flags);
+    const matches = text.match(regex) || [];
+    for (const cite of matches) {
+      const trimmed = cite.trim();
+      const low = trimmed.toLowerCase();
+      const isVerified = Array.from(knownLower).some((k) => k.includes(low) || low.includes(k));
+      if (!isVerified) {
+        detected.push(trimmed);
+      }
     }
   }
-  return Array.from(new Set(unknown));
+  return Array.from(new Set(detected));
 }
 
 function getNextStage(current: HearingStageId): HearingStageId {
@@ -44,62 +49,13 @@ function getNextStage(current: HearingStageId): HearingStageId {
 }
 
 async function callServerLlm(prompt: string): Promise<string | null> {
-  const groqKey = process.env.GROQ_API_KEY?.trim();
-  const openAiKey = process.env.LLM_API_KEY?.trim() || process.env.OPENAI_API_KEY?.trim();
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
-
-  if (!groqKey && !openAiKey && !geminiKey) return null;
-
-  try {
-    if (groqKey || openAiKey) {
-      const isGroq = Boolean(groqKey);
-      const endpoint = isGroq
-        ? "https://api.groq.com/openai/v1/chat/completions"
-        : process.env.LLM_BASE_URL || "https://api.openai.com/v1/chat/completions";
-      const model = isGroq
-        ? process.env.GROQ_MODEL || "llama-3.3-70b-versatile"
-        : process.env.OPENAI_MODEL || "gpt-4o-mini";
-
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${groqKey || openAiKey}`,
-        },
-        signal: AbortSignal.timeout(15000),
-        body: JSON.stringify({
-          model,
-          temperature: 0.2,
-          messages: [{ role: "user", content: prompt }],
-        }),
-      });
-      if (!res.ok) return null;
-      const data = await res.json();
-      return data?.choices?.[0]?.message?.content?.trim() || null;
-    }
-
-    if (geminiKey) {
-      const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: AbortSignal.timeout(15000),
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.2 },
-          }),
-        }
-      );
-      if (!res.ok) return null;
-      const data = await res.json();
-      return data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || null;
-    }
-  } catch {
-    return null;
-  }
-  return null;
+  const res = await callServerIntelligenceLlm({
+    systemPrompt:
+      "You are powering an educational mock courtroom. Cite ONLY statutes and precedents explicitly present in the attached Case File.",
+    userPrompt: prompt,
+    temperature: 0.2,
+  });
+  return res.text;
 }
 
 function buildDeterministicOpponentTurn(req: CourtTurnRequest): {

@@ -1,14 +1,21 @@
 "use client";
 import { useState } from "react";
-import { CheckCircle2, GraduationCap, XCircle, Zap } from "lucide-react";
-import { getBackendUrl } from "@/app/lib/legal_service";
+import { CheckCircle2, ExternalLink, GraduationCap, XCircle, Zap } from "lucide-react";
 import { EmptyState, ErrorState, LoadingState } from "@/app/components/ui/StateDisplay";
+
+interface AssessmentReference {
+  title: string;
+  sectionOrCitation: string;
+  sourceUrl: string;
+}
 
 interface QuestionData {
   question: string;
   options: string[];
   correctAnswer: string;
   explanation: string;
+  verifiedReferences?: AssessmentReference[];
+  disclaimer?: string;
   error?: string;
 }
 
@@ -33,83 +40,51 @@ export default function Assessment() {
     setSelectedOption(null);
     setIsCorrect(null);
 
-    const localQuestions: Record<string, QuestionData[]> = {
-      "IPC-BNS": [
-        {
-          question:
-            "Under the Bharatiya Nyaya Sanhita (BNS), what is the maximum punishment for 'Theft' in a dwelling house?",
-          options: [
-            "3 years imprisonment",
-            "5 years imprisonment",
-            "7 years imprisonment",
-            "10 years imprisonment",
-          ],
-          correctAnswer: "7 years imprisonment",
-          explanation:
-            "BNS Section 305 specifies that whoever commits theft in any building, tent or vessel used as a human dwelling shall be punished with imprisonment up to 7 years and fine.",
-        },
-      ],
-      "CrPC-BNSS": [
-        {
-          question:
-            "Which section of the BNSS deals with the power of the Court to release an accused on bail in non-bailable offences?",
-          options: ["Section 437", "Section 480", "Section 482", "Section 484"],
-          correctAnswer: "Section 480",
-          explanation:
-            "Section 480 of the Bharatiya Nagarik Suraksha Sanhita (BNSS) provides the provisions for when bail may be taken in case of non-bailable offences.",
-        },
-      ],
-    };
-
-    const defaultQuestion: QuestionData = {
-      question: `Regarding ${law}, what is a foundational requirement for establishing criminal liability?`,
-      options: [
-        "Actus Reus only",
-        "Mens Rea only",
-        "Both Actus Reus and Mens Rea",
-        "Neither",
-      ],
-      correctAnswer: "Both Actus Reus and Mens Rea",
-      explanation:
-        "A foundational maxim of Indian criminal jurisprudence is 'actus non facit reum nisi mens sit rea' — an act does not establish guilt unless accompanied by a guilty state of mind, unless expressly excluded by statute.",
-    };
-
-    const fallbackQuestion = (localQuestions[law] && localQuestions[law][0]) || defaultQuestion;
-
-    const backendUrl = getBackendUrl();
-    if (!backendUrl) {
-      setQuestionData(fallbackQuestion);
-      setLoading(false);
-      import("@/app/lib/history").then((m) => {
-        m.addHistory("Assessment", `Completed ${difficulty} assessment on ${law}`);
-      });
-      return;
-    }
-
     try {
       const signal =
         typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-          ? AbortSignal.timeout(8000)
+          ? AbortSignal.timeout(15000)
           : undefined;
-      const res = await fetch(`${backendUrl}/generate_assessment`, {
+      const res = await fetch("/api/trainer/assessment", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ law, difficulty }),
         signal,
       });
-      if (res.ok) {
-        const data = await res.json();
-        setQuestionData(data.error ? fallbackQuestion : data);
+      const data = await res.json();
+      if (!res.ok || data?.status === "error" || data?.status === "invalid_input" || data?.error) {
+        setQuestionData({
+          question: "",
+          options: [],
+          correctAnswer: "",
+          explanation: "",
+          error: data?.error || "Unable to generate a verified assessment question.",
+        });
       } else {
-        setQuestionData(fallbackQuestion);
+        setQuestionData({
+          question: data.question,
+          options: data.options,
+          correctAnswer: data.correctAnswer,
+          explanation: data.explanation,
+          verifiedReferences: Array.isArray(data.verifiedReferences)
+            ? data.verifiedReferences
+            : [],
+          disclaimer: typeof data.disclaimer === "string" ? data.disclaimer : undefined,
+        });
+        import("@/app/lib/history").then((m) => {
+          m.addHistory("Assessment", `Completed ${difficulty} assessment on ${law}`);
+        });
       }
     } catch {
-      setQuestionData(fallbackQuestion);
+      setQuestionData({
+        question: "",
+        options: [],
+        correctAnswer: "",
+        explanation: "",
+        error: "Unable to connect to the server Assessment Engine. Please retry.",
+      });
     } finally {
       setLoading(false);
-      import("@/app/lib/history").then((m) => {
-        m.addHistory("Assessment", `Completed ${difficulty} assessment on ${law}`);
-      });
     }
   };
 
@@ -307,6 +282,34 @@ export default function Assessment() {
                   <p className="text-sm text-[#F7F4EC]/85 leading-relaxed">
                     {questionData.explanation}
                   </p>
+                  {questionData.verifiedReferences && questionData.verifiedReferences.length > 0 && (
+                    <div className="pt-3 border-t border-[#C6A463]/15 space-y-2">
+                      <div className="text-[10px] font-mono uppercase tracking-wider text-[#DFC792]">
+                        Verified Statutory Sources
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {questionData.verifiedReferences.map((ref, idx) => (
+                          <a
+                            key={`${ref.sectionOrCitation}-${idx}`}
+                            href={ref.sourceUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0B172B] border border-[#C6A463]/25 hover:border-[#C6A463]/55 text-xs text-[#FAF8F3] transition-colors"
+                          >
+                            <span>
+                              {ref.title} · {ref.sectionOrCitation}
+                            </span>
+                            <ExternalLink className="w-3 h-3 text-[#C6A463]" aria-hidden="true" />
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {questionData.disclaimer && (
+                    <p className="text-[11px] text-[#F7F4EC]/55 pt-1">
+                      {questionData.disclaimer}
+                    </p>
+                  )}
                 </div>
               )}
             </>

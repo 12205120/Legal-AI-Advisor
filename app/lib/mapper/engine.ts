@@ -1,3 +1,7 @@
+import { resolveJurisdictionProfile } from "../intelligence/jurisdictions";
+import { callServerIntelligenceLlm } from "../intelligence/llm_gateway";
+import { verifyGroundedExplanation } from "../intelligence/verifier";
+import type { RetrievedAuthorityMatch } from "../knowledge_engine/types";
 import {
   lookupVerifiedMapping,
   type NewLegislationCode,
@@ -19,40 +23,45 @@ export interface MapperApiResponse {
   sourceMode: "verified-authoritative-table" | "verified-with-ai-explanation";
 }
 
-function detectAiSectionConflict(aiText: string, mapping: VerifiedStatuteMapping): boolean {
-  const expectedNums = new Set<string>([
-    ...(mapping.oldSection.toLowerCase().match(/\d+[a-z]?/g) || []),
-    ...((mapping.newSection || "").toLowerCase().match(/\d+[a-z]?/g) || []),
-    "358",
-    "531",
-    "170",
-    "2023",
-    "2024",
-    "1860",
-    "1973",
-    "1974",
-    "1872",
-  ]);
+function toAuthorityMatch(mapping: VerifiedStatuteMapping): RetrievedAuthorityMatch {
+  return {
+    chunkId: mapping.id,
+    documentId: mapping.id,
+    title: `${mapping.oldCode} ${mapping.oldSection} to ${mapping.newCode} ${mapping.newSection || "Omitted"}`,
+    issuingAuthority: mapping.sourceName,
+    documentDate: mapping.newLegislationDate,
+    jurisdiction: "India — Central Legislation",
+    legalDomain: mapping.classification,
+    legislationStatus: "current_legislation",
+    citation: mapping.sourceSectionRef,
+    supersededBy: mapping.newSection,
+    supersedes: mapping.oldSection,
+    sourceUrl: mapping.sourceUrl,
+    version: "2023-2024",
+    sectionNumber: mapping.oldSection,
+    paragraphNumber: mapping.newSection,
+    heading: `${mapping.oldTitle} / ${mapping.newTitle || ""}`,
+    excerpt: `${mapping.oldSummary} ${mapping.newSummary} ${mapping.plainLanguageChanges} ${mapping.transitionalAndSavingsNote}`,
+    keywordScore: 1,
+    semanticScore: 1,
+    combinedScore: 1,
+    retrievalMethod: "local_hybrid",
+  };
+}
 
-  // Flag if AI asserts a conflicting "Section <num>" outside the verified mapping
-  const mentionedSections = aiText.match(/\bSection\s+(\d+[A-Za-z]?)\b/gi) || [];
-  for (const mention of mentionedSections) {
-    const num = mention.replace(/^Section\s+/i, "").toLowerCase();
-    if (!expectedNums.has(num)) {
-      return true;
-    }
-  }
-  return false;
+function detectAiSectionConflict(aiText: string, mapping: VerifiedStatuteMapping): boolean {
+  const { profile } = resolveJurisdictionProfile("IN-CENTRAL");
+  const verification = verifyGroundedExplanation({
+    explanationText: aiText,
+    retrievedAuthorities: [toAuthorityMatch(mapping)],
+    jurisdictionProfile: profile,
+    allowedExtraText: ["358", "531", "170", mapping.oldLegislationDate, mapping.newLegislationDate],
+  });
+  return !verification.passed;
 }
 
 async function generateGroundedExplanation(mapping: VerifiedStatuteMapping): Promise<string | null> {
-  const groqKey = process.env.GROQ_API_KEY?.trim();
-  const openAiKey = process.env.LLM_API_KEY?.trim() || process.env.OPENAI_API_KEY?.trim();
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
-
-  if (!groqKey && !openAiKey && !geminiKey) return null;
-
-  const prompt = [
+  const userPrompt = [
     "Summarize ONLY the verified Indian legal transition record below in 2-3 clear sentences for a law student.",
     "STRICT RULE: Do NOT mention any section numbers other than those explicitly listed in the Verified Record.",
     `Verified Record:`,
@@ -63,55 +72,13 @@ async function generateGroundedExplanation(mapping: VerifiedStatuteMapping): Pro
     `- Source: ${mapping.sourceSectionRef}`,
   ].join("\n");
 
-  try {
-    if (groqKey || openAiKey) {
-      const isGroq = Boolean(groqKey);
-      const endpoint = isGroq
-        ? "https://api.groq.com/openai/v1/chat/completions"
-        : process.env.LLM_BASE_URL || "https://api.openai.com/v1/chat/completions";
-      const model = isGroq
-        ? process.env.GROQ_MODEL || "llama-3.3-70b-versatile"
-        : process.env.OPENAI_MODEL || "gpt-4o-mini";
-
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${groqKey || openAiKey}`,
-        },
-        body: JSON.stringify({
-          model,
-          temperature: 0.1,
-          messages: [{ role: "user", content: prompt }],
-        }),
-      });
-      if (!res.ok) return null;
-      const data = await res.json();
-      return data?.choices?.[0]?.message?.content?.trim() || null;
-    }
-
-    if (geminiKey) {
-      const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.1 },
-          }),
-        }
-      );
-      if (!res.ok) return null;
-      const data = await res.json();
-      return data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || null;
-    }
-  } catch {
-    return null;
-  }
-
-  return null;
+  const llm = await callServerIntelligenceLlm({
+    systemPrompt:
+      "You explain Indian statutory transitions strictly from verified legislative records without adding external section numbers.",
+    userPrompt,
+    temperature: 0.1,
+  });
+  return llm.text;
 }
 
 export async function resolveLegalMapping(params: {

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useCallback } from "react";
-import { ArrowLeft, ArrowLeftRight, Scale, ShieldCheck, User, X } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Gavel, Scale, ShieldCheck, User, X } from "lucide-react";
 import { useGesture } from "../ui/GestureContext";
 import { BrandMark } from "../ui/BrandMark";
 
@@ -18,6 +18,7 @@ export default function Sidebar({
   const { cursorX, cursorY, isPinching, isActive } = useGesture();
 
   const items = [
+    { id: "arena", label: "Judicial Arena", icon: Gavel },
     { id: "trainer", label: "Trainer Suite", icon: Scale },
     { id: "mapper", label: "Law Mapper", icon: ArrowLeftRight },
     { id: "bail", label: "Bail Drafter", icon: ShieldCheck },

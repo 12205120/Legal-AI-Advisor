@@ -13,7 +13,10 @@
     "test:logic": "node scripts/test-logic-solver.mjs",
     "test:knowledge": "node scripts/test-knowledge-engine.mjs",
     "test:mapper": "node scripts/test-mapper.mjs",
-    "test:court": "node scripts/test-virtual-courtroom.mjs"
+    "test:court": "node scripts/test-virtual-courtroom.mjs",
+    "test:intelligence": "node scripts/test-intelligence-engine.mjs",
+    "test:bail-assessment": "node scripts/test-bail-assessment.mjs",
+    "test:arena": "node scripts/test-judicial-arena.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^0.10.33",

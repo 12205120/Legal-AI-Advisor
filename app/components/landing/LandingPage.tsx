@@ -8,6 +8,7 @@ import {
   Cpu,
   Database,
   FileText,
+  Gavel,
   GraduationCap,
   HeartHandshake,
   Lock,
@@ -22,7 +23,7 @@ import {
 } from "lucide-react";
 import { BrandMark } from "../ui/BrandMark";
 
-export type WorkspaceTab = "trainer" | "mapper" | "bail" | "profile";
+export type WorkspaceTab = "arena" | "trainer" | "mapper" | "bail" | "profile";
 export type TrainerSubTab = "generator" | "logic" | "library" | "assessment" | "court";
 
 interface LandingPageProps {
@@ -289,6 +290,14 @@ export default function LandingPage({ onOpenWorkspace }: LandingPageProps) {
                     Enter Judicial Workspace
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenWorkspace("arena")}
+                    className="inline-flex items-center gap-2 px-6 py-4 rounded-xl border border-[#C6A463]/50 bg-[#13233B] hover:bg-[#1C3254] text-[#FAF8F3] text-sm font-semibold transition-colors"
+                  >
+                    <Gavel className="w-4 h-4 text-[#C6A463]" aria-hidden="true" />
+                    Open Judicial Arena
+                  </button>
                   <a
                     href="#trainer-preview"
                     className="inline-flex items-center gap-2 px-6 py-4 rounded-xl border border-[#C6A463]/35 bg-[#0D192B]/70 hover:bg-[#13233B] text-[#F7F4EC] text-sm font-semibold transition-colors"
@@ -432,6 +441,19 @@ export default function LandingPage({ onOpenWorkspace }: LandingPageProps) {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {[
+                {
+                  tab: "arena" as WorkspaceTab,
+                  title: "Judicial Arena",
+                  subtitle: "Autonomous 5-Agent Moot Bench & Human Evaluator",
+                  description:
+                    "Structured AI vs AI adversarial courtroom across verified historical precedents and fictional disputes, with Legal Researcher, Citation Verifier, and mandatory Human Evaluation.",
+                  features: [
+                    "5 specialized courtroom & citation-audit agents",
+                    "Historical Indian cases, hypotheticals & private briefs",
+                    "Non-binding AI summary + Human rubric override",
+                  ],
+                  icon: <Gavel className="w-6 h-6 text-[#C6A463]" aria-hidden="true" />,
+                },
                 {
                   tab: "trainer" as WorkspaceTab,
                   title: "Trainer",

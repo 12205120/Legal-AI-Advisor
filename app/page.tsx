@@ -7,6 +7,7 @@ import TrainerModule from "./modules/trainer/TrainerModule";
 import Mapper from "./modules/trainer/submodules/Mapper";
 import Bail from "./modules/trainer/submodules/Bail";
 import ProfileModule from "./modules/profile/ProfileModule";
+import JudicialArenaModule from "./modules/arena/JudicialArenaModule";
 import LandingPage, { WorkspaceTab, TrainerSubTab } from "./components/landing/LandingPage";
 
 export default function Home() {
@@ -28,7 +29,7 @@ export default function Home() {
         setView("workspace");
       });
       return () => cancelAnimationFrame(id);
-    } else if (tab && ["trainer", "mapper", "bail", "profile"].includes(tab)) {
+    } else if (tab && ["arena", "trainer", "mapper", "bail", "profile"].includes(tab)) {
       const id = requestAnimationFrame(() => {
         setActiveTab(tab);
         if (sub && ["generator", "logic", "library", "assessment", "court"].includes(sub)) {
@@ -92,6 +93,7 @@ export default function Home() {
           </div>
         )}
 
+        {activeTab === "arena" && <JudicialArenaModule />}
         {activeTab === "mapper" && <Mapper />}
         {activeTab === "bail" && <Bail />}
         {activeTab === "profile" && <ProfileModule />}

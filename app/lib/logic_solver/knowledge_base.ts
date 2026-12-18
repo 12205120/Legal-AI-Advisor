@@ -1,5 +1,6 @@
 import constitutionData from "../../data/legal/constitution.json";
 import bnsData from "../../data/legal/bns_2023.json";
+import { searchKnowledgeEngine } from "../knowledge_engine/retriever";
 import { createServerSupabaseClient } from "../supabase/server";
 import { isSupabaseConfigured } from "../supabase/config";
 import { VERIFIED_INDIAN_CASES, type VerifiedCaseRecord } from "../scenario/verified_cases";
@@ -347,6 +348,42 @@ export async function retrieveVerifiedAuthorities(params: {
       });
     }
     if (maneka) selected.push(caseToAuthority(maneka));
+  }
+
+  // Supplement with verified Legal Knowledge Engine documents (pgvector + verified uploads)
+  try {
+    const { matches } = await searchKnowledgeEngine({
+      query: combinedQuery.slice(0, 300),
+      legalDomain: params.legalDomain,
+      includeHistorical: true,
+      limit: Math.max(2, limit),
+    });
+    for (const m of matches) {
+      if (selected.length >= limit) break;
+      if (m.combinedScore < 0.2) continue;
+      if (seenIds.has(m.documentId) || seenIds.has(m.chunkId)) continue;
+      const alreadyByTitle = selected.some(
+        (existing) => existing.title.toLowerCase() === m.title.toLowerCase()
+      );
+      if (alreadyByTitle) continue;
+      selected.push({
+        id: m.chunkId,
+        authorityType: m.legislationStatus === "judicial_precedent" ? "case" : "statute",
+        title: m.title,
+        statute: m.legislationStatus === "judicial_precedent" ? null : m.title,
+        section: m.sectionNumber || m.paragraphNumber || null,
+        caseName: m.legislationStatus === "judicial_precedent" ? m.title : null,
+        citation: m.citation,
+        court: m.issuingAuthority,
+        decisionDate: m.documentDate,
+        sourceUrl: m.sourceUrl,
+        summary: m.excerpt,
+        legalDomain: m.legalDomain,
+      });
+      seenIds.add(m.chunkId);
+    }
+  } catch {
+    // Keep curated/DB authorities intact if Knowledge Engine retrieval fails
   }
 
   return selected.slice(0, limit);

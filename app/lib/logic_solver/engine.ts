@@ -1,3 +1,7 @@
+import { resolveJurisdictionProfile } from "../intelligence/jurisdictions";
+import { callServerIntelligenceLlm } from "../intelligence/llm_gateway";
+import { verifyGroundedExplanation } from "../intelligence/verifier";
+import type { RetrievedAuthorityMatch } from "../knowledge_engine/types";
 import type {
   AnswerEvaluationPayload,
   EpistemicBreakdown,
@@ -387,75 +391,65 @@ function buildDeterministicEvaluation(
   };
 }
 
+function toRetrievedMatches(authorities: VerifiedLegalAuthority[]): RetrievedAuthorityMatch[] {
+  return authorities.map((a) => ({
+    chunkId: a.id,
+    documentId: a.id,
+    title: a.title,
+    issuingAuthority: a.court || "Verified Legal Authority",
+    documentDate: a.decisionDate || "",
+    jurisdiction: "India — Central Legislation",
+    legalDomain: a.legalDomain,
+    legislationStatus: a.authorityType === "case" ? "judicial_precedent" : "current_legislation",
+    citation: a.citation,
+    supersededBy: null,
+    supersedes: null,
+    sourceUrl: a.sourceUrl || "https://www.indiacode.nic.in/",
+    version: "v1.0",
+    sectionNumber: a.section,
+    paragraphNumber: null,
+    heading: a.statute || a.caseName || a.title,
+    excerpt: a.summary,
+    keywordScore: 1,
+    semanticScore: 1,
+    combinedScore: 1,
+    retrievalMethod: "local_hybrid",
+  }));
+}
+
 async function callServerLlmJson(prompt: string): Promise<Record<string, unknown> | null> {
-  const groqKey = process.env.GROQ_API_KEY;
-  const openAiKey = process.env.LLM_API_KEY || process.env.OPENAI_API_KEY;
-  const geminiKey = process.env.GEMINI_API_KEY;
+  const res = await callServerIntelligenceLlm({
+    systemPrompt:
+      "You are Nyaya AI's Legal Logic Tutor. Never invent cases, citations, sections, or URLs outside the verified authorities supplied in the prompt. Respond strictly in JSON.",
+    userPrompt: prompt,
+    temperature: 0.2,
+    jsonMode: true,
+  });
 
-  if (!groqKey && !openAiKey && !geminiKey) return null;
-
+  if (!res.text) return null;
   try {
-    let rawText = "";
-    if (groqKey || openAiKey) {
-      const isGroq = Boolean(groqKey);
-      const endpoint = isGroq
-        ? "https://api.groq.com/openai/v1/chat/completions"
-        : process.env.LLM_BASE_URL || "https://api.openai.com/v1/chat/completions";
-      const model = isGroq
-        ? process.env.GROQ_MODEL || "llama-3.3-70b-versatile"
-        : process.env.OPENAI_MODEL || "gpt-4o-mini";
-
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${groqKey || openAiKey}`,
-        },
-        body: JSON.stringify({
-          model,
-          temperature: 0.2,
-          response_format: { type: "json_object" },
-          messages: [
-            {
-              role: "system",
-              content:
-                "You are Nyaya AI's Indian Legal Logic Tutor. Never invent cases, citations, sections, or URLs outside the verified authorities supplied in the prompt. Respond strictly in JSON.",
-            },
-            { role: "user", content: prompt },
-          ],
-        }),
-      });
-      if (!res.ok) return null;
-      const data = await res.json();
-      rawText = data?.choices?.[0]?.message?.content || "";
-    } else if (geminiKey) {
-      const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.2,
-              responseMimeType: "application/json",
-            },
-          }),
-        }
-      );
-      if (!res.ok) return null;
-      const data = await res.json();
-      rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-    }
-
-    if (!rawText) return null;
-    const cleaned = rawText.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+    const cleaned = res.text.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
     const parsed = JSON.parse(cleaned);
     return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
   } catch {
     return null;
   }
+}
+
+function sanitizeGroundedText(
+  candidate: string,
+  authorities: VerifiedLegalAuthority[],
+  fallback: string,
+  extraContext?: string
+): string {
+  const { profile } = resolveJurisdictionProfile("IN-CENTRAL");
+  const check = verifyGroundedExplanation({
+    explanationText: candidate,
+    retrievedAuthorities: toRetrievedMatches(authorities),
+    jurisdictionProfile: profile,
+    allowedExtraText: extraContext ? [extraContext] : [],
+  });
+  return check.verifiedExplanation || fallback;
 }
 
 export async function generateProgressiveHint(
@@ -490,7 +484,12 @@ export async function generateProgressiveHint(
 
   const guidanceSummary =
     typeof aiJson.guidanceSummary === "string" && aiJson.guidanceSummary.trim().length > 15
-      ? aiJson.guidanceSummary.trim()
+      ? sanitizeGroundedText(
+          aiJson.guidanceSummary.trim(),
+          authorities,
+          baseline.guidanceSummary,
+          input.questionOrFacts
+        )
       : baseline.guidanceSummary;
 
   const promptsToConsider =
@@ -644,7 +643,12 @@ export async function evaluateStudentAnswer(
     gradeBand,
     overallSummary:
       typeof aiJson.overallSummary === "string" && aiJson.overallSummary.trim().length > 10
-        ? aiJson.overallSummary.trim()
+        ? sanitizeGroundedText(
+            aiJson.overallSummary.trim(),
+            authorities,
+            baseline.overallSummary,
+            `${input.questionOrFacts} ${input.studentAnswer || ""}`
+          )
         : baseline.overallSummary,
     nextStepRecommendation:
       typeof aiJson.nextStepRecommendation === "string" && aiJson.nextStepRecommendation.trim().length > 5

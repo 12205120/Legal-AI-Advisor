@@ -1,3 +1,6 @@
+import { resolveJurisdictionProfile } from "../intelligence/jurisdictions";
+import { callServerIntelligenceLlm } from "../intelligence/llm_gateway";
+import { verifyGroundedExplanation } from "../intelligence/verifier";
 import { searchKnowledgeEngine, type HybridSearchOptions } from "./retriever";
 import type { KnowledgeSearchAnswerResponse, RetrievedAuthorityMatch } from "./types";
 
@@ -12,14 +15,9 @@ function formatSourceTag(m: RetrievedAuthorityMatch): string {
 
 async function synthesizeGroundedSummary(
   query: string,
-  matches: RetrievedAuthorityMatch[]
+  matches: RetrievedAuthorityMatch[],
+  jurisdictionHint?: string
 ): Promise<string | null> {
-  const groqKey = process.env.GROQ_API_KEY;
-  const openAiKey = process.env.LLM_API_KEY || process.env.OPENAI_API_KEY;
-  const geminiKey = process.env.GEMINI_API_KEY;
-
-  if (!groqKey && !openAiKey && !geminiKey) return null;
-
   const contextLines = matches
     .map(
       (m, i) =>
@@ -31,67 +29,30 @@ async function synthesizeGroundedSummary(
     )
     .join("\n\n");
 
-  const prompt = [
-    "Answer the legal research query strictly using ONLY the verified Sources provided below.",
+  const systemPrompt = [
+    "Answer the legal research query strictly using ONLY the verified Sources provided.",
     "STRICT RULES:",
     "1. Cite exact source numbers [Source 1], titles, sections/paragraphs, and dates from the context.",
     "2. Explicitly distinguish CURRENT legislation (e.g. Constitution, BNS, BNSS, BSA 2023) from HISTORICAL/REPEALED legislation (e.g. IPC 1860, CrPC 1973, IEA 1872) whenever both appear.",
     "3. NEVER invent any statute, section number, judgment, date, citation, or URL not present verbatim in the context.",
     "4. Keep the answer concise, accurate, and scholarly.",
-    `Query: ${query}`,
-    `Verified Sources:\n${contextLines}`,
-  ].join("\n\n");
+  ].join("\n");
 
-  try {
-    if (groqKey || openAiKey) {
-      const isGroq = Boolean(groqKey);
-      const endpoint = isGroq
-        ? "https://api.groq.com/openai/v1/chat/completions"
-        : process.env.LLM_BASE_URL || "https://api.openai.com/v1/chat/completions";
-      const model = isGroq
-        ? process.env.GROQ_MODEL || "llama-3.3-70b-versatile"
-        : process.env.OPENAI_MODEL || "gpt-4o-mini";
+  const llm = await callServerIntelligenceLlm({
+    systemPrompt,
+    userPrompt: `Query: ${query}\n\nVerified Sources:\n${contextLines}`,
+    temperature: 0.15,
+  });
 
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${groqKey || openAiKey}`,
-        },
-        body: JSON.stringify({
-          model,
-          temperature: 0.15,
-          messages: [{ role: "user", content: prompt }],
-        }),
-      });
-      if (!res.ok) return null;
-      const data = await res.json();
-      const text = data?.choices?.[0]?.message?.content?.trim();
-      return text || null;
-    }
+  if (!llm.text) return null;
 
-    if (geminiKey) {
-      const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.15 },
-          }),
-        }
-      );
-      if (!res.ok) return null;
-      const data = await res.json();
-      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-      return text || null;
-    }
-  } catch {
-    return null;
-  }
-  return null;
+  const { profile } = resolveJurisdictionProfile(jurisdictionHint);
+  const verification = verifyGroundedExplanation({
+    explanationText: llm.text,
+    retrievedAuthorities: matches,
+    jurisdictionProfile: profile,
+  });
+  return verification.verifiedExplanation;
 }
 
 export async function answerLegalQueryWithCitations(
@@ -129,7 +90,11 @@ export async function answerLegalQueryWithCitations(
     (m) => m.legislationStatus === "judicial_precedent"
   );
 
-  const aiSummary = await synthesizeGroundedSummary(options.query, reliableMatches);
+  const aiSummary = await synthesizeGroundedSummary(
+    options.query,
+    reliableMatches,
+    options.jurisdiction
+  );
   if (aiSummary) {
     return {
       query: options.query,
