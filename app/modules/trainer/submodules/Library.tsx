@@ -6,16 +6,20 @@ import {
   AlertTriangle,
   BookOpen,
   CheckCircle2,
+  Clock,
+  Copy,
   Database,
   ExternalLink,
   FileCode2,
   FileText,
   FileUp,
   History,
+  Info,
   Scale,
   Search,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import {
@@ -61,6 +65,44 @@ interface IngestResultSummary {
   }[];
 }
 
+interface SearchHistoryEntry {
+  id: string;
+  query: string;
+  jurisdiction: string;
+  domain: string;
+  includeHistorical: boolean;
+  authorityFound: boolean;
+  sourceCount: number;
+  timestamp: string;
+}
+
+const HISTORY_STORAGE_KEY = "nyaya_library_history_v1";
+const MAX_HISTORY_ITEMS = 20;
+
+const LEGAL_INFO_DISCLAIMER =
+  "General legal information for educational and research purposes only. Nyaya AI does not provide legal advice and is not a substitute for a qualified lawyer.";
+
+function readStoredHistory(): SearchHistoryEntry[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(0, MAX_HISTORY_ITEMS) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredHistory(items: SearchHistoryEntry[]) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(items.slice(0, MAX_HISTORY_ITEMS)));
+  } catch {
+    // Ignore storage quota or privacy-mode errors
+  }
+}
+
 const PRESET_QUERIES = [
   { label: "Arrest Safeguards (BNSS § 35 & Arnesh Kumar)", q: "arrest without warrant notice BNSS Section 35 Arnesh Kumar" },
   { label: "Murder (BNS § 103 vs IPC § 302)", q: "murder punishment BNS Section 103 IPC Section 302" },
@@ -87,42 +129,42 @@ function AuthorityCard({ match }: { match: RetrievedAuthorityMatch }) {
         };
 
   return (
-    <div className="p-4 sm:p-5 rounded-2xl bg-[#08111F]/85 border border-[#C6A463]/20 space-y-2.5">
+    <div className="p-4 sm:p-5 rounded-2xl bg-[#070D1B]/90 border border-[#38BDF8]/20 hover:border-[#38BDF8]/35 transition-colors space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className={`px-2.5 py-0.5 rounded-full border text-[10px] font-mono uppercase ${statusBadge.cls}`}>
           {statusBadge.label}
         </span>
-        <span className="text-[11px] font-mono text-[#DFC792]">
+        <span className="text-[11px] font-mono text-[#7DD3FC]">
           Relevance {Math.round(match.combinedScore * 100)}% ({match.retrievalMethod === "pgvector_hybrid" ? "pgvector + FTS" : "Hybrid Vector+FTS"})
         </span>
       </div>
 
       <div>
-        <h4 className="font-serif-display text-base sm:text-lg font-semibold text-[#FAF8F3]">
+        <h4 className="font-serif-display text-base sm:text-lg font-semibold text-[#F1F5F9]">
           {match.title}
         </h4>
-        <div className="text-xs text-[#F7F4EC]/70 mt-0.5">
+        <div className="text-xs text-[#94A3B8] mt-0.5">
           {match.issuingAuthority} · {match.documentDate} · {match.jurisdiction}
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 text-[11px] font-mono text-[#C6A463]">
+      <div className="flex flex-wrap gap-2 text-[11px] font-mono text-[#7DD3FC]">
         {match.sectionNumber && (
-          <span className="px-2 py-0.5 rounded bg-[#C6A463]/10 border border-[#C6A463]/25">
+          <span className="px-2 py-0.5 rounded bg-[#3B82F6]/15 border border-[#38BDF8]/25">
             {match.sectionNumber}
           </span>
         )}
         {match.paragraphNumber && (
-          <span className="px-2 py-0.5 rounded bg-[#C6A463]/10 border border-[#C6A463]/25">
+          <span className="px-2 py-0.5 rounded bg-[#8B5CF6]/15 border border-[#8B5CF6]/30 text-[#C4B5FD]">
             {match.paragraphNumber}
           </span>
         )}
         {match.citation && (
-          <span className="px-2 py-0.5 rounded bg-[#FAF8F3]/5 border border-[#FAF8F3]/15 text-[#F7F4EC]/80">
+          <span className="px-2 py-0.5 rounded bg-[#F1F5F9]/5 border border-[#F1F5F9]/15 text-[#CBD5E1]">
             {match.citation}
           </span>
         )}
-        <span className="px-2 py-0.5 rounded bg-[#FAF8F3]/5 text-[#F7F4EC]/60">
+        <span className="px-2 py-0.5 rounded bg-[#F1F5F9]/5 text-[#94A3B8]">
           {match.version}
         </span>
       </div>
@@ -134,21 +176,21 @@ function AuthorityCard({ match }: { match: RetrievedAuthorityMatch }) {
       )}
 
       {match.heading && (
-        <div className="text-xs font-semibold text-[#DFC792]">{match.heading}</div>
+        <div className="text-xs font-semibold text-[#7DD3FC]">{match.heading}</div>
       )}
-      <p className="text-xs sm:text-sm text-[#F7F4EC]/85 leading-relaxed">{match.excerpt}</p>
+      <p className="text-xs sm:text-sm text-[#E2E8F0] leading-relaxed">{match.excerpt}</p>
 
-      <div className="pt-1 flex items-center justify-between gap-2">
+      <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
         <a
           href={match.sourceUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 text-xs font-mono text-[#DFC792] hover:underline"
+          className="inline-flex items-center gap-1.5 text-xs font-mono text-[#38BDF8] hover:text-[#7DD3FC] hover:underline break-all"
         >
           Verified Source URL
-          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+          <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         </a>
-        <span className="text-[11px] font-mono text-[#F7F4EC]/45">{match.legalDomain}</span>
+        <span className="text-[11px] font-mono text-[#64748B]">{match.legalDomain}</span>
       </div>
     </div>
   );
@@ -166,6 +208,8 @@ export default function Library() {
   const [searchError, setSearchError] = useState("");
   const [searchResult, setSearchResult] = useState<KnowledgeSearchAnswerResponse | null>(null);
   const [curatedCount, setCuratedCount] = useState<number>(17);
+  const [searchHistory, setSearchHistory] = useState<SearchHistoryEntry[]>([]);
+  const [copiedAnswer, setCopiedAnswer] = useState(false);
 
   // Ingest State
   const [ingTitle, setIngTitle] = useState("");
@@ -193,6 +237,7 @@ export default function Library() {
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
 
   useEffect(() => {
+    setSearchHistory(readStoredHistory());
     fetch("/api/knowledge/search")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -203,15 +248,58 @@ export default function Library() {
       .catch(() => {});
   }, []);
 
+  const recordHistory = (entry: Omit<SearchHistoryEntry, "id" | "timestamp">) => {
+    const nextItem: SearchHistoryEntry = {
+      ...entry,
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    };
+    setSearchHistory((prev) => {
+      const deduped = prev.filter((item) => item.query.toLowerCase() !== entry.query.toLowerCase());
+      const updated = [nextItem, ...deduped].slice(0, MAX_HISTORY_ITEMS);
+      writeStoredHistory(updated);
+      return updated;
+    });
+  };
+
+  const removeHistoryItem = (id: string) => {
+    setSearchHistory((prev) => {
+      const updated = prev.filter((item) => item.id !== id);
+      writeStoredHistory(updated);
+      return updated;
+    });
+  };
+
+  const clearHistory = () => {
+    setSearchHistory([]);
+    writeStoredHistory([]);
+  };
+
+  const handleCopyAnswer = async () => {
+    if (!searchResult) return;
+    const citationsBlock = searchResult.allMatches
+      .map((m, i) => `[${i + 1}] ${m.title}${m.sectionNumber ? ` (${m.sectionNumber})` : ""} — ${m.sourceUrl}`)
+      .join("\n");
+    const payload = `${searchResult.answer}\n\nSources:\n${citationsBlock}\n\nDisclaimer: ${LEGAL_INFO_DISCLAIMER}`;
+    try {
+      await navigator.clipboard.writeText(payload);
+      setCopiedAnswer(true);
+      setTimeout(() => setCopiedAnswer(false), 2000);
+    } catch {
+      // Clipboard API unavailable in restricted context
+    }
+  };
+
   const handleSearch = async (overrideQuery?: string) => {
     const q = (overrideQuery ?? query).trim();
     if (overrideQuery) setQuery(overrideQuery);
     if (q.length < 2) {
-      setSearchError("Enter at least 2 characters to search Indian statutes or verified judgments.");
+      setSearchError("Enter at least 2 characters — for example, a section number (BNSS 35, Article 21) or a legal topic.");
       return;
     }
 
     setSearchError("");
+    setCopiedAnswer(false);
     setSearchLoading(true);
     try {
       const res = await fetch("/api/knowledge/search", {
@@ -230,10 +318,19 @@ export default function Library() {
         setSearchError(data.error || "Unable to search Legal Knowledge Engine.");
         setSearchResult(null);
       } else {
-        setSearchResult(data.result as KnowledgeSearchAnswerResponse);
+        const result = data.result as KnowledgeSearchAnswerResponse;
+        setSearchResult(result);
+        recordHistory({
+          query: q,
+          jurisdiction: jurisdictionFilter,
+          domain: domainFilter,
+          includeHistorical,
+          authorityFound: result.authorityFound,
+          sourceCount: result.allMatches.length,
+        });
       }
     } catch {
-      setSearchError("Network error querying Legal Knowledge Engine.");
+      setSearchError("Network error querying Legal Knowledge Engine. Please check your connection and retry.");
     } finally {
       setSearchLoading(false);
     }
@@ -347,20 +444,32 @@ export default function Library() {
 
   return (
     <div className="space-y-6 animate-in">
+      {/* Legal Information Disclaimer Banner */}
+      <div
+        role="note"
+        className="rounded-2xl p-4 bg-[#0B1528]/90 border border-[#8B5CF6]/30 text-xs sm:text-[13px] text-[#CBD5E1] flex items-start gap-3"
+      >
+        <Info className="w-4 h-4 text-[#A78BFA] shrink-0 mt-0.5" aria-hidden="true" />
+        <p className="leading-relaxed">
+          <strong className="text-[#F1F5F9]">Legal Information Notice:</strong>{" "}
+          {LEGAL_INFO_DISCLAIMER}
+        </p>
+      </div>
+
       {/* Header & Knowledge Engine Sub-Navigation */}
-      <div className="glass-navy rounded-3xl p-6 sm:p-8 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#C6A463]/15 pb-4">
+      <div className="glass-navy rounded-3xl p-5 sm:p-8 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#38BDF8]/15 pb-4">
           <div>
-            <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#C6A463]">
+            <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#38BDF8]">
               Official &amp; Verified Sources · Constitution · BNS · BNSS · BSA · SC Judgments
             </div>
-            <h2 className="font-serif-display text-2xl sm:text-3xl font-bold text-[#FAF8F3] mt-0.5">
+            <h2 className="font-serif-display text-2xl sm:text-3xl font-bold text-[#F1F5F9] mt-0.5">
               Nyaya AI Legal Knowledge Engine
             </h2>
           </div>
 
-          <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#08111F] border border-[#C6A463]/30 text-xs font-mono text-[#DFC792]">
-            <Database className="w-3.5 h-3.5 text-[#C6A463]" aria-hidden="true" />
+          <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#070D1B] border border-[#38BDF8]/30 text-xs font-mono text-[#7DD3FC]">
+            <Database className="w-3.5 h-3.5 text-[#38BDF8]" aria-hidden="true" />
             {curatedCount} Verified Starter Records
           </span>
         </div>
@@ -386,8 +495,8 @@ export default function Library() {
                 }}
                 className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-semibold transition-all ${
                   active
-                    ? "bg-[#C6A463] border-[#C6A463] text-[#08111F]"
-                    : "bg-[#08111F] border-[#C6A463]/25 text-[#F7F4EC]/75 hover:border-[#C6A463]"
+                    ? "bg-gradient-to-r from-[#3B82F6] to-[#22D3EE] border-[#38BDF8] text-[#070D1B]"
+                    : "bg-[#070D1B] border-[#38BDF8]/25 text-[#CBD5E1] hover:border-[#38BDF8]"
                 }`}
               >
                 <Icon className="w-4 h-4" aria-hidden="true" />
@@ -401,14 +510,14 @@ export default function Library() {
       {/* VIEW 1: HYBRID SEARCH & GROUNDED Q&A */}
       {subTab === "search" && (
         <div className="space-y-6">
-          <div className="glass-navy rounded-3xl p-6 sm:p-8 space-y-5">
+          <div className="glass-navy rounded-3xl p-5 sm:p-8 space-y-5">
             <div className="flex flex-col sm:flex-row gap-3">
               <div className="relative flex-1">
                 <label htmlFor="knowledge-search-input" className="sr-only">
                   Search Indian Statutes and Judgments
                 </label>
                 <Search
-                  className="w-4 h-4 text-[#C6A463] absolute left-4 top-1/2 -translate-y-1/2"
+                  className="w-4 h-4 text-[#38BDF8] absolute left-4 top-1/2 -translate-y-1/2"
                   aria-hidden="true"
                 />
                 <input
@@ -419,9 +528,13 @@ export default function Library() {
                     setQuery(e.target.value);
                     setSearchError("");
                   }}
-                  onKeyDown={(e) => e.key === "Enter" && handleSearch()}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      handleSearch();
+                    }
+                  }}
                   placeholder="Query e.g. BNSS Section 35 arrest, BSA Section 63 certificate, BNS Section 103 vs IPC 302, Article 21..."
-                  className="w-full bg-[#08111F] border border-[#C6A463]/30 rounded-xl pl-11 pr-4 py-3.5 text-sm text-[#FAF8F3] placeholder:text-[#F7F4EC]/35 focus:outline-none focus:border-[#C6A463]"
+                  className="w-full bg-[#070D1B] border border-[#38BDF8]/30 rounded-xl pl-11 pr-4 py-3.5 text-sm text-[#F1F5F9] placeholder:text-[#64748B] focus:outline-none focus:border-[#38BDF8]"
                 />
               </div>
 
@@ -429,7 +542,7 @@ export default function Library() {
                 type="button"
                 onClick={() => handleSearch()}
                 disabled={searchLoading}
-                className="px-6 py-3.5 rounded-xl bg-[#C6A463] hover:bg-[#DFC792] disabled:opacity-50 text-[#08111F] text-xs font-bold uppercase tracking-wider shrink-0"
+                className="px-6 py-3.5 rounded-xl bg-gradient-to-r from-[#3B82F6] to-[#22D3EE] hover:opacity-95 disabled:opacity-50 text-[#070D1B] text-xs font-bold uppercase tracking-wider shrink-0 transition-opacity"
               >
                 {searchLoading ? "Retrieving..." : "Search Verified Corpus"}
               </button>
@@ -440,7 +553,7 @@ export default function Library() {
               <div className="space-y-1">
                 <label
                   htmlFor="kb-jurisdiction"
-                  className="block text-[11px] font-mono uppercase tracking-wider text-[#C6A463]"
+                  className="block text-[11px] font-mono uppercase tracking-wider text-[#38BDF8]"
                 >
                   Jurisdiction Filter
                 </label>
@@ -448,7 +561,7 @@ export default function Library() {
                   id="kb-jurisdiction"
                   value={jurisdictionFilter}
                   onChange={(e) => setJurisdictionFilter(e.target.value)}
-                  className="w-full bg-[#08111F] border border-[#C6A463]/25 rounded-xl px-3.5 py-2.5 text-xs text-[#FAF8F3]"
+                  className="w-full bg-[#070D1B] border border-[#38BDF8]/25 rounded-xl px-3.5 py-2.5 text-xs text-[#F1F5F9]"
                 >
                   <option value="All">All Indian Jurisdictions</option>
                   {KNOWLEDGE_JURISDICTIONS.map((j) => (
@@ -462,7 +575,7 @@ export default function Library() {
               <div className="space-y-1">
                 <label
                   htmlFor="kb-domain"
-                  className="block text-[11px] font-mono uppercase tracking-wider text-[#C6A463]"
+                  className="block text-[11px] font-mono uppercase tracking-wider text-[#38BDF8]"
                 >
                   Legal Domain
                 </label>
@@ -470,7 +583,7 @@ export default function Library() {
                   id="kb-domain"
                   value={domainFilter}
                   onChange={(e) => setDomainFilter(e.target.value)}
-                  className="w-full bg-[#08111F] border border-[#C6A463]/25 rounded-xl px-3.5 py-2.5 text-xs text-[#FAF8F3]"
+                  className="w-full bg-[#070D1B] border border-[#38BDF8]/25 rounded-xl px-3.5 py-2.5 text-xs text-[#F1F5F9]"
                 >
                   <option value="All">All Legal Domains</option>
                   {KNOWLEDGE_DOMAINS.map((d) => (
@@ -481,12 +594,12 @@ export default function Library() {
                 </select>
               </div>
 
-              <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#08111F] border border-[#C6A463]/20 cursor-pointer text-xs text-[#F7F4EC]/85">
+              <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#070D1B] border border-[#38BDF8]/20 cursor-pointer text-xs text-[#CBD5E1]">
                 <input
                   type="checkbox"
                   checked={includeHistorical}
                   onChange={(e) => setIncludeHistorical(e.target.checked)}
-                  className="accent-[#C6A463]"
+                  className="accent-[#38BDF8]"
                 />
                 <span>Include Historical Codes (IPC / CrPC / IEA)</span>
               </label>
@@ -499,14 +612,68 @@ export default function Library() {
                   type="button"
                   key={p.label}
                   onClick={() => handleSearch(p.q)}
-                  className="px-3 py-1.5 rounded-lg bg-[#08111F] border border-[#C6A463]/20 hover:border-[#C6A463] text-[11px] text-[#DFC792]"
+                  className="px-3 py-1.5 rounded-lg bg-[#070D1B] border border-[#38BDF8]/20 hover:border-[#38BDF8] text-[11px] text-[#7DD3FC] transition-colors"
                 >
                   {p.label}
                 </button>
               ))}
             </div>
 
-            {searchError && <ErrorState title="Search Validation" message={searchError} />}
+            {/* Persistent Query History */}
+            {searchHistory.length > 0 && (
+              <div className="pt-3 border-t border-[#38BDF8]/15 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-[#94A3B8]">
+                    <Clock className="w-3.5 h-3.5 text-[#8B5CF6]" aria-hidden="true" />
+                    Recent Queries ({searchHistory.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={clearHistory}
+                    className="inline-flex items-center gap-1 text-[11px] font-mono text-[#94A3B8] hover:text-rose-300 transition-colors"
+                  >
+                    <Trash2 className="w-3 h-3" aria-hidden="true" />
+                    Clear
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {searchHistory.slice(0, 8).map((item) => (
+                    <div
+                      key={item.id}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#070D1B]/80 border border-[#8B5CF6]/25 text-[11px] text-[#CBD5E1]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleSearch(item.query)}
+                        className="hover:text-[#7DD3FC] truncate max-w-[200px] sm:max-w-[260px]"
+                        title={`${item.query} (${item.sourceCount} source(s) · ${item.timestamp})`}
+                      >
+                        {item.query}
+                      </button>
+                      <span className="text-[10px] font-mono text-[#64748B]">
+                        {item.authorityFound ? item.sourceCount : "0"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeHistoryItem(item.id)}
+                        aria-label={`Remove "${item.query}" from history`}
+                        className="text-[#64748B] hover:text-rose-300 ml-0.5"
+                      >
+                        <XCircle className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {searchError && (
+              <ErrorState
+                title="Search Validation"
+                message={searchError}
+                onRetry={query.trim().length >= 2 ? () => handleSearch() : undefined}
+              />
+            )}
           </div>
 
           {searchLoading && (
@@ -538,28 +705,44 @@ export default function Library() {
                       <ShieldAlert className="w-4 h-4" aria-hidden="true" />
                       No Reliable Verified Authority Found
                     </div>
-                    <p className="text-sm text-[#FAF8F3] leading-relaxed">
+                    <p className="text-sm text-[#F1F5F9] leading-relaxed">
                       {searchResult.noAuthorityNotice}
+                    </p>
+                    <p className="text-xs text-amber-200/80 leading-relaxed">
+                      Tip: Try including a specific Act or section (e.g., <em>BNSS Section 35</em>,{" "}
+                      <em>BSA Section 63</em>, <em>Article 21</em>) or clearing the Jurisdiction /
+                      Domain filters above.
                     </p>
                   </div>
                 ) : (
                   <>
                     {/* Grounded Cited Synthesis */}
-                    <div className="glass-navy rounded-3xl p-6 sm:p-8 space-y-4 border border-[#C6A463]/35">
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#C6A463]/15 pb-3">
-                        <div className="text-xs font-mono uppercase tracking-widest text-[#C6A463] flex items-center gap-2">
+                    <div className="glass-navy rounded-3xl p-5 sm:p-8 space-y-4 border border-[#38BDF8]/30">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#38BDF8]/15 pb-3">
+                        <div className="text-xs font-mono uppercase tracking-widest text-[#38BDF8] flex items-center gap-2">
                           <Scale className="w-4 h-4" aria-hidden="true" />
                           Verified Citation Summary
                         </div>
-                        <span className="text-[11px] font-mono text-[#DFC792]">
-                          {searchResult.retrievalMode === "postgresql_pgvector"
-                            ? "PostgreSQL + pgvector Retrieval"
-                            : "Hybrid Verified Index"}{" "}
-                          · {searchResult.allMatches.length} Source(s)
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span className="text-[11px] font-mono text-[#7DD3FC]">
+                            {searchResult.retrievalMode === "postgresql_pgvector"
+                              ? "PostgreSQL + pgvector Retrieval"
+                              : "Hybrid Verified Index"}{" "}
+                            · {searchResult.allMatches.length} Source(s) ·{" "}
+                            {searchResult.sourceMode === "ai-server" ? "Grounded AI" : "Verified Excerpts"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleCopyAnswer}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#070D1B] border border-[#38BDF8]/25 hover:border-[#38BDF8] text-[11px] font-mono text-[#7DD3FC] transition-colors"
+                          >
+                            <Copy className="w-3 h-3" aria-hidden="true" />
+                            {copiedAnswer ? "Copied" : "Copy"}
+                          </button>
+                        </div>
                       </div>
 
-                      <div className="text-sm text-[#F7F4EC]/90 leading-relaxed whitespace-pre-line">
+                      <div className="text-sm text-[#E2E8F0] leading-relaxed whitespace-pre-line">
                         {searchResult.answer}
                       </div>
                     </div>

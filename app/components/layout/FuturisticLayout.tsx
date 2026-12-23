@@ -30,7 +30,7 @@ export default function FuturisticLayout({
       <GestureToggle />
       <GestureOnboarding />
 
-      <div className="relative min-h-screen bg-[#08111F] text-[#F7F4EC] overflow-x-hidden">
+      <div className="relative min-h-screen bg-[#070D1B] text-[#F1F5F9] overflow-x-hidden">
         <AnimatedGrid />
         <FloatingParticles />
 
@@ -69,7 +69,7 @@ export default function FuturisticLayout({
             </div>
           )}
 
-          <div className="flex-1 flex flex-col min-w-0 bg-[#08111F]/65 backdrop-blur-xl lg:border-l border-[#C6A463]/15">
+          <div className="flex-1 flex flex-col min-w-0 bg-[#070D1B]/75 backdrop-blur-xl lg:border-l border-[#38BDF8]/15">
             <Topbar
               onOpenMobileNav={() => setMobileNavOpen(true)}
               onReturnHome={onReturnHome}

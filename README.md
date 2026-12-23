@@ -1,63 +1,61 @@
 # Nyaya AI — Legal AI Advisor
 
 <p>
-  <img src="https://img.shields.io/badge/Python-0D1629?style=flat-square&logo=python&logoColor=38BDF8" alt="Python" />
-  <img src="https://img.shields.io/badge/FastAPI-0D1629?style=flat-square&logo=fastapi&logoColor=3B82F6" alt="FastAPI" />
-  <img src="https://img.shields.io/badge/FAISS-0D1629?style=flat-square&logo=meta&logoColor=8B5CF6" alt="FAISS" />
-  <img src="https://img.shields.io/badge/Next.js%2016-0D1629?style=flat-square&logo=nextdotjs&logoColor=F1F5F9" alt="Next.js 16" />
+  <img src="https://img.shields.io/badge/Python-0B1528?style=flat-square&logo=python&logoColor=38BDF8" alt="Python" />
+  <img src="https://img.shields.io/badge/FastAPI-0B1528?style=flat-square&logo=fastapi&logoColor=3B82F6" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/FAISS-0B1528?style=flat-square&logo=meta&logoColor=8B5CF6" alt="FAISS" />
+  <img src="https://img.shields.io/badge/Next.js%2016-0B1528?style=flat-square&logo=nextdotjs&logoColor=F1F5F9" alt="Next.js 16" />
 </p>
+
+> **Legal Information Disclaimer:** Nyaya AI provides **general legal information for educational and research purposes only**. It does **not** constitute legal advice, does not establish an advocate-client relationship, and is not a substitute for a qualified lawyer.
 
 ## Project Overview
 
-**Nyaya AI (`Legal-AI-Advisor`)** is a full-stack legal intelligence, training, and **Retrieval-Augmented Generation (RAG)** platform designed around Indian statutory and judicial workflows (including IPC-to-BNS section mapping). It pairs a **Next.js 16 / React 19 / TypeScript** web application with a **FastAPI** AI backend featuring a **FAISS Knowledge Vault**, lexical retrieval fallback, and hybrid local/cloud LLM routing.
-
-> **Scope & Accuracy Note:** This repository is a technical academic/software project. It does **not** constitute legal advice, and no independent legal-accuracy benchmark is claimed here.
+**Nyaya AI (`Legal-AI-Advisor`)** is a full-stack Indian legal information, research, and training platform built around Indian statutory workflows (Constitution of India, BNS, BNSS, and BSA 2023 alongside historical IPC/CrPC/IEA context). It combines a **Next.js 16 / React 19 / TypeScript** web interface with a shared verification-first RAG intelligence layer and an optional **FastAPI + FAISS** Python backend supporting hybrid local/cloud LLM routing.
 
 ## Problem Statement
 
-Students, researchers, and legal learners navigating lengthy statutory PDFs and criminal-code transitions (IPC to BNS) benefit from structured retrieval grounded in source sections alongside interactive scenario and courtroom practice tools.
+Students, researchers, and legal learners navigating lengthy statutory PDFs and criminal-code transitions (IPC → BNS, CrPC → BNSS, IEA → BSA) need structured retrieval grounded in verified sources without fabricated citations or ungrounded outcomes.
 
 ## System Architecture
 
 ```mermaid
 flowchart LR
-    U[User: Student / Researcher / Advocate] --> FE[Next.js 16 + React 19 UI]
-    FE --> NEXT[Next.js API Routes & Supabase]
-    FE --> BE[FastAPI AI Backend]
+    U[User: Student / Researcher] --> FE[Next.js 16 + React 19 UI<br/>Midnight Navy Theme]
+    FE --> NEXT[Next.js API Routes<br/>Search · Ingest · Admin Review]
+    NEXT --> VER[Citation Verifier &<br/>Insufficient-Evidence Guard]
+    NEXT --> SUPA[(Supabase PostgreSQL<br/>+ pgvector / Curated Index)]
+    FE -.Optional.-> BE[FastAPI AI Backend]
     BE --> KV[(FAISS Knowledge Vault<br/>768-dim IndexFlatL2)]
-    KV -.Offline Fallback.-> LEX[Lexical Search<br/>over metadata chunks]
+    KV -.Offline Fallback.-> LEX[Lexical Search Fallback]
     BE --> LLM[Hybrid LLM Router<br/>Ollama -> Groq -> OpenAI-compat -> Gemini]
-    BE --> TTS[Edge-TTS / Avatar Assets]
 ```
 
-## Verified Features & Modules
+## Main Features
 
-- **Hybrid RAG & Knowledge Vault (`backend/knowledge_vault.py`)**
-  - Parses statutory PDFs (`pypdf`), splits text by legal section headers (or overlapping 700-char chunks), and stores 768-dim embeddings (`nomic-embed-text` via Ollama) in a **FAISS `IndexFlatL2`** index.
-  - Automatically falls back to zero-dependency **lexical scoring** over indexed metadata chunks (weighting section numbers, keyword frequency, and core criminal-act sources) when Ollama is unreachable.
-- **Hybrid LLM Routing (`backend/main.py`)**
-  - Sequential provider failover: **local Ollama (`llama3:latest`)** → **Groq Cloud Llama 3** → **OpenAI-compatible endpoint** → **Google Gemini API**.
-  - Includes `extract_json()` helper to safely parse structured JSON outputs from prose or fenced LLM responses.
-- **Web Application & API Routes (`app/api/*`)**
-  - **Virtual Courtroom & Judicial Arena:** `/api/court/*`, `/api/arena/*` (session preparation, turns, invites, evaluation)
-  - **Legal Knowledge Engine:** `/api/knowledge/*` (ingest, search, admin review)
-  - **Law Mapper & Bail Drafting:** `/api/mapper`, `/api/bail/draft`
-  - **Trainer Suite:** `/api/trainer/scenario`, `/api/trainer/logic-solver`, `/api/trainer/assessment`
-  - **Auth & Verification:** `/api/auth/*` (register, login, OTP, password reset, Supabase SSR callback)
-- **Multimodal Components:** Edge-TTS synthesis, MediaPipe Tasks Vision (`@mediapipe/tasks-vision`), Three.js / VRM (`@pixiv/three-vrm`), and Wav2Lip inference assets in `backend/`.
+- **Grounded Legal Knowledge Engine (`Library.tsx` + `/api/knowledge/*`)**
+  - Hybrid keyword + vector retrieval over curated verified records (and optional Supabase `pgvector`).
+  - Strict non-fabrication guard: returns an explicit insufficient-evidence notice when no reliable match meets threshold.
+  - Post-generation citation verifier (`app/lib/intelligence/verifier.ts`) suppresses AI explanations that reference ungrounded statutes or case citations.
+  - Persistent client-side **Query History** (`localStorage`), **Copy Answer & Citations** action, jurisdiction/domain filters, historical-code toggle, and permanent Legal Information Disclaimer banner.
+  - Document ingestion (`pending_review` workflow) with admin verification queue.
+- **Modular Training & Research Suite**: Scenario Generator, Logic Solver, Assessment drills, Law Mapper (IPC ↔ BNS), Bail Drafter, Virtual Courtroom Bench (WebSocket + optional 3D VRM avatar / Edge-TTS), and Judicial Arena.
+- **Hardened Python AI Backend (`backend/main.py`)**:
+  - Hybrid LLM routing (`Ollama llama3` → `Groq` → `OpenAI-compatible` → `Gemini`).
+  - TLS verification enabled by default (removed global unverified SSL override).
+  - Env-configured CORS (`ALLOWED_ORIGINS`), upload filename sanitization (`.pdf`/`.txt` allow-list + 15 MB cap + `try/finally` cleanup), input length validation, cryptographic OTP generation (`secrets.randbelow`), and no plaintext OTP logging or default `debug_otp` leaks.
+  - IPC `302` clarified as mapping to `BNS 101` (definition) / `103` (punishment).
 
-## Technology Stack
+## Technology Stack (Actually Used)
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Frontend** | Next.js 16, React 19, TypeScript, Tailwind CSS 4, Framer Motion, Three.js, `@pixiv/three-vrm`, MediaPipe Tasks Vision, jsPDF, Lucide React |
-| **AI Backend** | Python, FastAPI, Uvicorn, WebSockets, FAISS (`faiss-cpu`), PyPDF, NumPy, Pydantic, Edge-TTS |
-| **LLM Providers** | Ollama (`llama3`, `nomic-embed-text`), Groq, OpenAI-compatible APIs, Google Gemini |
-| **Data & Auth** | Supabase (PostgreSQL migrations 001–008 with RLS), `pg`, `bcryptjs`, `passlib`, SQLite, SendGrid, Twilio, Nodemailer |
+| **Frontend** | Next.js 16.2, React 19, TypeScript 5.7, Tailwind CSS 4, Framer Motion, Three.js, `@pixiv/three-vrm`, MediaPipe Tasks Vision, jsPDF, Lucide React |
+| **Next.js Server** | Route Handlers, rate limiter, server-only LLM gateway, deterministic 384-dim feature hashing + cosine similarity retriever, citation verifier |
+| **Python Backend** | Python, FastAPI, Uvicorn, WebSockets, FAISS (`faiss-cpu`), PyPDF, NumPy, Pydantic, Edge-TTS, SendGrid / Twilio (optional) |
+| **Data & Auth** | Supabase SSR / PostgreSQL migrations (`001`–`008`), SQLite (legacy local OTP/user store), `bcryptjs`, `passlib` |
 
-## Setup & Execution
-
-> Additional subsystem documentation in this repository: `KNOWLEDGE_ENGINE_SETUP.md`, `LOGIC_SOLVER_SETUP.md`, `SCENARIO_GENERATOR_SETUP.md`, `SUPABASE_SETUP.md`, and `system_documentation.md`.
+## Installation & Setup
 
 ### 1. Clone the repository
 
@@ -66,16 +64,28 @@ git clone https://github.com/12205120/Legal-AI-Advisor.git
 cd Legal-AI-Advisor
 ```
 
-### 2. Frontend Setup
+### 2. Configure Environment Variables
+
+Copy the example templates and fill in **only** the services you want to enable (never commit `.env` or `.env.local`):
+
+```bash
+cp .env.example .env.local
+cp backend/.env.example backend/.env
+```
+
+- **Frontend / Next.js `.env.local`:** `NEXT_PUBLIC_BACKEND_URL`, optional `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_VERIFICATION_SECRET`, and optional server-side `GROQ_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY`.
+- **Python Backend `backend/.env`:** `PORT`, `ALLOWED_ORIGINS`, optional `OLLAMA_URL` / `OLLAMA_MODEL`, optional cloud LLM keys (`GROQ_API_KEY`, `LLM_API_KEY`/`OPENAI_API_KEY`, `GEMINI_API_KEY`), and optional SendGrid/Twilio keys for OTP.
+
+### 3. Install & Run the Frontend
 
 ```bash
 npm install
 npm run dev
 ```
 
-*Runs Next.js on `http://localhost:3005` (`next dev -p 3005 --webpack`).*
+Open `http://localhost:3005`.
 
-### 3. Python AI Backend Setup
+### 4. Install & Run the Python AI Backend (Optional)
 
 ```bash
 cd backend
@@ -89,29 +99,46 @@ pip install -r requirements.txt
 python main.py
 ```
 
-### 4. Run Frontend & Backend Together
+### 5. Run Both Services Together
 
 ```bash
 npm run dev:all
 ```
 
-### 5. Environment Variables & Database
+### 6. Database Migrations (Optional — Supabase)
 
-- Configure `.env.local` (root) and `backend/.env` for only the services you enable (`OLLAMA_URL`, `OLLAMA_MODEL`, `GROQ_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, Supabase URL/keys, and optional SendGrid/Twilio settings). **Never commit real API keys.**
-- Apply SQL migrations `supabase/migrations/001_nyaya_schema.sql` through `008_permissions_grants.sql` in order in your Supabase project.
+Run `supabase/migrations/001_nyaya_schema.sql` through `008_permissions_grants.sql` in order in your Supabase SQL Editor.
 
-### 6. Included Test Scripts
+## Running Tests & Build Checks
 
-`package.json` defines Node verification scripts: `test:scenario`, `test:logic`, `test:knowledge`, `test:mapper`, `test:court`, `test:intelligence`, `test:bail-assessment`, and `test:arena`.
+```bash
+# Python backend safety & validation unit tests (stdlib unittest)
+python -m unittest backend/tests/test_main_safety.py -v
 
-> *No application UI screenshots are currently committed in this repository (`public/` holds runtime media assets only).*
+# Next.js lint & production build
+npm run lint
+npm run build
 
-## Limitations & Future Improvements
+# Existing Node module verification scripts
+npm run test:intelligence
+npm run test:knowledge
+npm run test:mapper
+npm run test:scenario
+npm run test:logic
+npm run test:bail-assessment
+npm run test:court
+npm run test:arena
+```
 
-- **Repository Footprint & Hygiene:** `node_modules/`, `.next/`, bulk statutory PDFs, and `backend/checkpoints/wav2lip_gan.pth` are currently committed (~475 MB total). Excluding dependencies via `.gitignore` and moving large binary weights to Git LFS or external storage is strongly recommended.
-- **Reproducible Evaluation:** `research_tables.md` contains summary tables without accompanying raw benchmark logs or evaluation harness scripts; publishing reproducible evaluation code will strengthen academic credibility.
-- **SSL Configuration:** `backend/main.py` disables default SSL certificate verification (`ssl._create_unverified_context`); restore strict TLS verification for production use.
-- **Deployment Link:** Re-verify or redeploy before adding a live demo URL (the previous Vercel URL returned HTTP 404).
+> *No genuine UI screenshots are currently committed in this repository (`public/` holds runtime media assets only).*
+
+## Known Limitations & Future Improvements
+
+- **Repository Hygiene:** Upstream GitHub history currently tracks `node_modules/`, `.next/`, `backend-node/node_modules/`, legacy SQLite files (`nyaya_users.db`, `users_db.json`), bulk PDFs, and `wav2lip_gan.pth`. Removing these from Git tracking (without losing local copies) and using Git LFS or external storage is strongly recommended.
+- **Unified Auth & Rate Limiting:** Authentication spans Supabase SSR and legacy SQLite/`backend-node`; consolidate onto a single auth provider and replace the in-memory rate limiter with Redis for multi-instance production deployment.
+- **Neural Embeddings & Evaluation:** Upgrade deterministic 384-dim feature-hashing embeddings (`embeddings.ts`) to neural legal embeddings when hosted, and publish reproducible evaluation scripts with raw logs for retrieval recall and citation precision.
+- **Full Submodule Theme Alignment:** The workspace shell, design tokens, and Library AI research view have been updated to the midnight-navy / blue / cyan / violet palette; remaining secondary submodules can be migrated to the same tokens incrementally.
+- **External Keys Required:** Live LLM synthesis, Supabase `pgvector`, and OTP email/SMS delivery require user-supplied credentials.
 
 ## Author
 

@@ -96,25 +96,25 @@ export default function Topbar({
   }, []);
 
   return (
-    <header className="h-18 sm:h-20 flex items-center justify-between px-4 sm:px-8 border-b border-[#C6A463]/15 bg-[#08111F]/70 backdrop-blur-md shrink-0">
+    <header className="h-16 sm:h-20 flex items-center justify-between px-4 sm:px-8 border-b border-[#38BDF8]/15 bg-[#070D1B]/80 backdrop-blur-md shrink-0">
       <div className="flex items-center gap-3 sm:gap-5">
         {onOpenMobileNav && (
           <button
             type="button"
             onClick={onOpenMobileNav}
             aria-label="Open workspace navigation"
-            className="lg:hidden p-2 rounded-xl border border-[#C6A463]/25 bg-[#0D192B] text-[#F7F4EC]"
+            className="lg:hidden p-2 rounded-xl border border-[#38BDF8]/25 bg-[#0B1528] text-[#F1F5F9]"
           >
             <Menu className="w-5 h-5" />
           </button>
         )}
 
         <div className="flex flex-col">
-          <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#C6A463] font-semibold">
-            Nyaya AI Chambers
+          <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#38BDF8] font-semibold">
+            Nyaya AI
           </span>
-          <span className="text-[#F7F4EC]/55 text-xs hidden sm:inline">
-            Indian Statutory &amp; Advocacy Intelligence
+          <span className="text-[#94A3B8] text-xs hidden sm:inline">
+            Indian Legal Information &amp; Research Assistant
           </span>
         </div>
       </div>
@@ -124,29 +124,29 @@ export default function Topbar({
           <button
             type="button"
             onClick={onReturnHome}
-            className="hidden sm:inline-flex items-center gap-1.5 text-xs text-[#F7F4EC]/70 hover:text-[#DFC792] px-3 py-1.5 rounded-lg border border-[#C6A463]/20 hover:border-[#C6A463]/40 transition-colors"
+            className="hidden sm:inline-flex items-center gap-1.5 text-xs text-[#CBD5E1] hover:text-[#7DD3FC] px-3 py-1.5 rounded-lg border border-[#38BDF8]/20 hover:border-[#38BDF8]/45 transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             Overview
           </button>
         )}
 
-        <div className="hidden md:flex items-center gap-2.5 px-3.5 py-1.5 rounded-full border border-[#C6A463]/20 bg-[#0D192B]/80">
+        <div className="hidden md:flex items-center gap-2.5 px-3.5 py-1.5 rounded-full border border-[#38BDF8]/20 bg-[#0B1528]/85">
           <span
             className={`w-2 h-2 rounded-full ${
               engineOnline === true
                 ? "bg-emerald-400"
                 : engineOnline === false
                 ? "bg-amber-400"
-                : "bg-[#C6A463] animate-pulse"
+                : "bg-[#38BDF8] animate-pulse"
             }`}
           />
-          <span className="text-[11px] font-mono text-[#F7F4EC]/75">{engineLabel}</span>
+          <span className="text-[11px] font-mono text-[#CBD5E1]">{engineLabel}</span>
         </div>
 
         <div
           aria-label={`Workspace profile ${initials}`}
-          className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#0D192B] border border-[#C6A463]/50 flex items-center justify-center text-xs font-bold text-[#DFC792]"
+          className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#0B1528] border border-[#38BDF8]/45 flex items-center justify-center text-xs font-bold text-[#7DD3FC]"
         >
           {initials}
         </div>

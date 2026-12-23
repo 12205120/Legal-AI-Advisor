@@ -57,7 +57,7 @@ export default function Sidebar({
   return (
     <aside
       aria-label="Workspace Sidebar"
-      className="w-72 h-full bg-[#060D18] border-r border-[#C6A463]/20 p-6 flex flex-col justify-between"
+      className="w-72 h-full bg-[#060C18] border-r border-[#38BDF8]/20 p-6 flex flex-col justify-between"
     >
       <div>
         <div className="flex items-center justify-between gap-3 mb-8">
@@ -68,11 +68,11 @@ export default function Sidebar({
           >
             <BrandMark className="w-9 h-9" />
             <div>
-              <div className="font-serif-display text-2xl font-bold text-[#FAF8F3] leading-none">
-                Nyaya <span className="text-[#C6A463]">AI</span>
+              <div className="font-serif-display text-2xl font-bold text-[#F1F5F9] leading-none">
+                Nyaya <span className="text-[#38BDF8]">AI</span>
               </div>
-              <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#F7F4EC]/50 mt-1">
-                Chambers OS
+              <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#94A3B8] mt-1">
+                Legal Intelligence
               </div>
             </div>
           </button>
@@ -82,7 +82,7 @@ export default function Sidebar({
               type="button"
               onClick={onCloseMobile}
               aria-label="Close navigation drawer"
-              className="lg:hidden p-2 rounded-lg border border-[#C6A463]/20 text-[#F7F4EC]/70 hover:text-white"
+              className="lg:hidden p-2 rounded-lg border border-[#38BDF8]/20 text-[#CBD5E1] hover:text-white"
             >
               <X className="w-4 h-4" />
             </button>
@@ -105,21 +105,21 @@ export default function Sidebar({
                 aria-current={isActiveTab ? "page" : undefined}
                 className={`w-full relative p-3.5 rounded-xl flex items-center gap-3.5 text-left transition-all ${
                   isActiveTab
-                    ? "bg-[#C6A463]/15 border border-[#C6A463]/40 text-[#FAF8F3] shadow-sm"
+                    ? "bg-[#3B82F6]/15 border border-[#38BDF8]/40 text-[#F1F5F9] shadow-sm"
                     : isHovered
-                    ? "bg-[#0D192B] border border-[#C6A463]/25 text-[#FAF8F3]"
-                    : "bg-transparent border border-transparent text-[#F7F4EC]/65 hover:bg-[#0D192B]/60 hover:text-[#FAF8F3]"
+                    ? "bg-[#0B1528] border border-[#38BDF8]/25 text-[#F1F5F9]"
+                    : "bg-transparent border border-transparent text-[#94A3B8] hover:bg-[#0B1528]/70 hover:text-[#F1F5F9]"
                 }`}
               >
                 {isActiveTab && (
                   <span
-                    className="absolute left-0 top-2 bottom-2 w-1 rounded-r bg-[#C6A463]"
+                    className="absolute left-0 top-2 bottom-2 w-1 rounded-r bg-gradient-to-b from-[#38BDF8] to-[#8B5CF6]"
                     aria-hidden="true"
                   />
                 )}
                 <Icon
                   className={`w-4 h-4 shrink-0 ${
-                    isActiveTab ? "text-[#C6A463]" : "text-[#F7F4EC]/50"
+                    isActiveTab ? "text-[#38BDF8]" : "text-[#64748B]"
                   }`}
                   aria-hidden="true"
                 />
@@ -130,12 +130,12 @@ export default function Sidebar({
         </nav>
       </div>
 
-      <div className="space-y-3 pt-6 border-t border-[#C6A463]/15">
+      <div className="space-y-3 pt-6 border-t border-[#38BDF8]/15">
         {onReturnHome && (
           <button
             type="button"
             onClick={onReturnHome}
-            className="w-full py-2.5 px-3.5 rounded-xl border border-[#C6A463]/20 hover:border-[#C6A463]/50 bg-[#0D192B]/60 text-xs font-medium text-[#F7F4EC]/75 hover:text-[#DFC792] flex items-center gap-2 transition-colors"
+            className="w-full py-2.5 px-3.5 rounded-xl border border-[#38BDF8]/20 hover:border-[#38BDF8]/50 bg-[#0B1528]/70 text-xs font-medium text-[#CBD5E1] hover:text-[#7DD3FC] flex items-center gap-2 transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             Return to Overview
@@ -145,17 +145,17 @@ export default function Sidebar({
         <div
           className={`p-3.5 rounded-xl border transition-colors ${
             isActive
-              ? "border-[#C6A463]/35 bg-[#C6A463]/10"
-              : "border-[#C6A463]/15 bg-[#0D192B]/40"
+              ? "border-[#38BDF8]/35 bg-[#3B82F6]/10"
+              : "border-[#38BDF8]/15 bg-[#0B1528]/50"
           }`}
         >
-          <div className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#C6A463] mb-1.5">
+          <div className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#38BDF8] mb-1.5">
             {isActive ? "Gesture Control Active" : "Accessibility Mode"}
           </div>
-          <div className="flex items-center gap-2 text-[11px] text-[#F7F4EC]/65">
+          <div className="flex items-center gap-2 text-[11px] text-[#94A3B8]">
             <span
               className={`w-2 h-2 rounded-full ${
-                isActive ? "bg-emerald-400 animate-pulse" : "bg-[#F7F4EC]/30"
+                isActive ? "bg-emerald-400 animate-pulse" : "bg-[#64748B]"
               }`}
             />
             <span>{isActive ? "Camera hand tracking on" : "Keyboard & mouse active"}</span>

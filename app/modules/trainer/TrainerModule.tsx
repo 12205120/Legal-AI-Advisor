@@ -116,16 +116,16 @@ export default function TrainerModule({
               onClick={() => setActive(tab.id)}
               className={`px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-medium transition-all flex items-center gap-2 relative ${
                 isActiveTab
-                  ? "bg-[#C6A463] border-[#C6A463] text-[#08111F] font-semibold shadow-md shadow-[#C6A463]/15"
+                  ? "bg-gradient-to-r from-[#3B82F6] to-[#22D3EE] border-[#38BDF8] text-[#070D1B] font-semibold shadow-sm"
                   : isHovered
-                  ? "bg-[#13233B] border-[#C6A463]/50 text-[#FAF8F3]"
-                  : "bg-[#0D192B]/70 border-[#C6A463]/20 hover:border-[#C6A463]/45 text-[#F7F4EC]/75 hover:text-[#FAF8F3]"
+                  ? "bg-[#11203B] border-[#38BDF8]/50 text-[#F1F5F9]"
+                  : "bg-[#0B1528]/80 border-[#38BDF8]/20 hover:border-[#38BDF8]/45 text-[#CBD5E1] hover:text-[#F1F5F9]"
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{tab.label}</span>
               {isHovered && !isActiveTab && (
-                <span className="ml-1 text-[9px] bg-[#C6A463] text-[#08111F] font-bold px-1.5 py-0.5 rounded-full">
+                <span className="ml-1 text-[9px] bg-[#38BDF8] text-[#070D1B] font-bold px-1.5 py-0.5 rounded-full">
                   PINCH
                 </span>
               )}

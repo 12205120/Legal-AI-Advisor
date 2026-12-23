@@ -1,28 +1,30 @@
 @import "tailwindcss";
 
-/* 1. NYAYA AI JUDICIAL DESIGN SYSTEM TOKENS */
+/* 1. NYAYA AI MODERN MIDNIGHT NAVY DESIGN TOKENS */
 @theme {
-  --color-navy-deep: #08111F;
-  --color-navy-chambers: #0D192B;
-  --color-navy-elevated: #13233B;
-  --color-ivory: #F7F4EC;
-  --color-ivory-card: #FAF8F3;
-  --color-ivory-muted: #E9E3D5;
-  --color-gold-champagne: #C6A463;
-  --color-gold-soft: #DFC792;
-  --color-ink-dark: #141E30;
-  --color-ink-muted: #5A667A;
-  --font-serif: var(--font-serif), "Cormorant Garamond", Georgia, serif;
-  --font-sans: var(--font-sans), "Plus Jakarta Sans", system-ui, sans-serif;
+  --color-navy-deep: #070D1B;
+  --color-navy-chambers: #0B1528;
+  --color-navy-elevated: #11203B;
+  --color-ivory: #F1F5F9;
+  --color-ivory-card: #0F1B33;
+  --color-ivory-muted: #1E293B;
+  --color-accent-blue: #3B82F6;
+  --color-accent-cyan: #38BDF8;
+  --color-accent-violet: #8B5CF6;
+  --color-ink-dark: #0F172A;
+  --color-ink-muted: #94A3B8;
+  --font-serif: var(--font-serif), "Playfair Display", Georgia, serif;
+  --font-sans: var(--font-sans), "Inter", system-ui, sans-serif;
   --font-mono: var(--font-mono), "JetBrains Mono", monospace;
 }
 
 :root {
-  --background: #08111F;
-  --foreground: #F7F4EC;
-  --champagne: #C6A463;
-  --champagne-soft: #DFC792;
-  --navy-surface: #0D192B;
+  --background: #070D1B;
+  --foreground: #F1F5F9;
+  --accent-cyan: #38BDF8;
+  --accent-blue: #3B82F6;
+  --accent-violet: #8B5CF6;
+  --navy-surface: #0B1528;
 }
 
 body {
@@ -31,8 +33,8 @@ body {
   font-family: var(--font-sans), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   background-image:
-    radial-gradient(ellipse at top left, rgba(198, 164, 99, 0.08) 0%, transparent 48%),
-    radial-gradient(ellipse at bottom right, rgba(24, 52, 94, 0.35) 0%, transparent 55%);
+    radial-gradient(ellipse at top left, rgba(56, 189, 248, 0.08) 0%, transparent 46%),
+    radial-gradient(ellipse at bottom right, rgba(139, 92, 246, 0.08) 0%, transparent 52%);
   background-attachment: fixed;
 }
 
@@ -42,30 +44,30 @@ body {
 
 /* Subtle glass surfaces */
 .glass-navy {
-  background: rgba(13, 25, 43, 0.72);
+  background: rgba(11, 21, 40, 0.8);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(198, 164, 99, 0.18);
+  border: 1px solid rgba(56, 189, 248, 0.16);
 }
 
 .glass-ivory {
-  background: rgba(250, 248, 243, 0.92);
+  background: rgba(248, 250, 252, 0.94);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(20, 30, 48, 0.1);
+  border: 1px solid rgba(15, 23, 42, 0.1);
 }
 
 /* Accessible focus outlines */
 :focus-visible {
-  outline: 2px solid #C6A463;
+  outline: 2px solid #38BDF8;
   outline-offset: 2px;
 }
 
-/* Subtle entrance animation */
+/* Restrained entrance animation */
 @keyframes editorial-fade {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -74,7 +76,7 @@ body {
 }
 
 .animate-in {
-  animation: editorial-fade 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: editorial-fade 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 /* Refined scrollbars */
@@ -91,12 +93,12 @@ body {
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(8, 17, 31, 0.4);
+  background: rgba(7, 13, 27, 0.5);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(198, 164, 99, 0.28);
+  background: rgba(56, 189, 248, 0.28);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(198, 164, 99, 0.5);
+  background: rgba(56, 189, 248, 0.5);
 }

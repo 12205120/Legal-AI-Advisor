@@ -58,10 +58,10 @@ export default function RootLayout({
       lang="en"
       className={`${cormorant.variable} ${jakarta.variable} ${jetbrainsMono.variable} scroll-smooth`}
     >
-      <body className="font-sans antialiased bg-[#08111F] text-[#F7F4EC] selection:bg-[#C6A463]/30 selection:text-[#FAF8F3]">
+      <body className="font-sans antialiased bg-[#070D1B] text-[#F1F5F9] selection:bg-[#38BDF8]/30 selection:text-white">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[200] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[#C6A463] focus:text-[#08111F] focus:font-semibold focus:shadow-lg"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[200] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[#38BDF8] focus:text-[#070D1B] focus:font-semibold focus:shadow-lg"
         >
           Skip to main content
         </a>

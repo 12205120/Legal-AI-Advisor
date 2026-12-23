@@ -4,15 +4,15 @@ import sys
 import json
 import base64
 import random
+import secrets
 import logging
-import ssl
 import time
 import asyncio
 import subprocess
 import urllib.request
 import urllib.error
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, UploadFile, File
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import smtplib
@@ -36,12 +36,53 @@ load_dotenv(os.path.join(os.path.dirname(BASE_DIR), ".env.local"))
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # ==============================
-# 1. SSL & ENVIRONMENT
+# 1. ENVIRONMENT & SAFETY HELPERS
 # ==============================
-ssl._create_default_https_context = ssl._create_unverified_context
+USERS_DB_PATH = os.path.join(BASE_DIR, "nyaya_users.db")
+MAX_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB upload cap
+MAX_QUERY_LENGTH = 2000
+LEGAL_DISCLAIMER = (
+    "General legal information for educational and research purposes only. "
+    "This is not legal advice and does not substitute for a qualified lawyer."
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("NyayaAI_Neural_Engine")
+
+
+def sanitize_upload_filename(filename: str | None, allowed_extensions: tuple[str, ...] = (".pdf",)) -> str:
+    """Strip directory components and reject disallowed characters or extensions."""
+    if not filename or not filename.strip():
+        raise HTTPException(status_code=400, detail="A valid filename is required.")
+    base = os.path.basename(filename.strip()).replace("\x00", "")
+    safe = re.sub(r"[^A-Za-z0-9._-]", "_", base)
+    if not safe or safe in {".", ".."}:
+        raise HTTPException(status_code=400, detail="Invalid filename.")
+    if allowed_extensions and not safe.lower().endswith(allowed_extensions):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file type. Allowed: {', '.join(allowed_extensions)}",
+        )
+    return safe
+
+
+def validate_query_text(raw: object, field_name: str = "query", min_len: int = 2, max_len: int = MAX_QUERY_LENGTH) -> str:
+    """Ensure text inputs are non-empty strings within safe bounds."""
+    if not isinstance(raw, str):
+        raise HTTPException(status_code=400, detail=f"{field_name} must be a text string.")
+    cleaned = raw.strip()
+    if len(cleaned) < min_len:
+        raise HTTPException(status_code=400, detail=f"{field_name} must be at least {min_len} characters.")
+    if len(cleaned) > max_len:
+        raise HTTPException(status_code=400, detail=f"{field_name} must not exceed {max_len} characters.")
+    return cleaned
+
+
+def get_allowed_origins() -> list[str]:
+    """Parse ALLOWED_ORIGINS env var; default to safe local dev origins."""
+    raw = os.environ.get("ALLOWED_ORIGINS", "http://localhost:3005,http://127.0.0.1:3005")
+    origins = [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
+    return origins or ["http://localhost:3005", "http://127.0.0.1:3005"]
 
 
 def extract_json(text: str) -> dict:
@@ -222,7 +263,7 @@ rotator = NeuralRotator()
 # ==============================
 LAW_DATABASE = {
     # Homicide & Attempt
-    "302": {"bns": "101", "name": "Murder"},
+    "302": {"bns": "101 / 103", "name": "Murder (defined in BNS 101; punishment in BNS 103)"},
     "307": {"bns": "109", "name": "Attempt to Murder"},
     "304B": {"bns": "80", "name": "Dowry Death"},
     
@@ -348,7 +389,7 @@ async def lifespan(app: FastAPI):
     os.makedirs(os.path.join(BASE_DIR, "checkpoints"), exist_ok=True)
     
     # Init DB
-    conn = sqlite3.connect(os.path.join(BASE_DIR, "nyaya_users.db"))
+    conn = sqlite3.connect(USERS_DB_PATH)
     c = conn.cursor()
     c.execute('''
         CREATE TABLE IF NOT EXISTS users (
@@ -383,9 +424,9 @@ app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=get_allowed_origins(),
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "X-Admin-Secret"],
 )
 
 
@@ -429,8 +470,8 @@ class ConnectionManager:
                 if connection != sender:
                     try:
                         await connection.send_json(message)
-                    except:
-                        pass
+                    except Exception as e:
+                        logger.debug(f"WebSocket broadcast failed: {e}")
 
 manager = ConnectionManager()
 
@@ -587,28 +628,36 @@ Respond with ONLY a valid JSON object. No markdown, no code blocks.
 @app.post("/upload_training_pdf")
 async def upload_training_pdf(file: UploadFile = File(...)):
     """Upload and index a PDF into the Knowledge Vault."""
+    safe_name = sanitize_upload_filename(file.filename, allowed_extensions=(".pdf",))
+    temp_dir = os.path.join(BASE_DIR, "temp")
+    os.makedirs(temp_dir, exist_ok=True)
+    temp_path = os.path.join(temp_dir, f"{secrets.token_hex(8)}_{safe_name}")
     try:
-        temp_dir = os.path.join(BASE_DIR, "temp")
-        os.makedirs(temp_dir, exist_ok=True)
-        temp_path = os.path.join(temp_dir, file.filename)
         content = await file.read()
+        if not content:
+            raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+        if len(content) > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="Uploaded file exceeds 15 MB limit.")
         with open(temp_path, "wb") as f:
             f.write(content)
 
-        # Trigger indexing
         chunk_count = vault.add_pdf(temp_path)
-
-        # Cleanup temp file
-        os.remove(temp_path)
-
         return {
             "status": "success",
-            "message": f"Successfully indexed {chunk_count} legal chunks from {file.filename}.",
-            "filename": file.filename
+            "message": f"Successfully indexed {chunk_count} legal chunks from {safe_name}.",
+            "filename": safe_name,
         }
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Training upload failed: {e}")
-        return {"status": "error", "message": str(e)}
+        return {"status": "error", "message": "Failed to index uploaded PDF."}
+    finally:
+        if os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
 
 @app.get("/reload_vault")
 async def reload_vault():
@@ -630,36 +679,48 @@ async def get_vault_status():
 
 @app.post("/upload_scenario")
 async def upload_scenario(file: UploadFile = File(...)):
+    safe_name = sanitize_upload_filename(file.filename, allowed_extensions=(".pdf", ".txt"))
     try:
         temp_dir = os.path.join(BASE_DIR, "temp")
         os.makedirs(temp_dir, exist_ok=True)
         content = await file.read()
-        with open(os.path.join(temp_dir, file.filename), "wb") as f:
+        if not content:
+            raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+        if len(content) > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="Uploaded file exceeds 15 MB limit.")
+        target = os.path.join(temp_dir, f"{secrets.token_hex(8)}_{safe_name}")
+        with open(target, "wb") as f:
             f.write(content)
-        return {"status": "uploaded"}
+        return {"status": "uploaded", "filename": safe_name}
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(str(e))
+        logger.error(f"Scenario upload failed: {e}")
         return {"status": "upload failed"}
 
 
 @app.post("/logic_solver")
 async def logic_solver(data: dict):
-    scenario = data.get("scenario", "")
-    prompt = f"""You are a High Court Advocate and Senior Legal Consultant.
-Analyze the following case scenario with absolute legal precision using your local Knowledge Vault.
+    scenario = validate_query_text(data.get("scenario", ""), field_name="scenario", min_len=5, max_len=4000)
+    prompt = f"""You are an Indian legal research assistant providing general educational legal information (not legal advice).
+Analyze the following fact pattern using ONLY verified provisions and precedents from the PROVIDED CONTEXT.
 
 TASK:
-1. Identify the core legal issues.
-2. Map the facts to specific Sections of BNS and IPC.
-3. PREDICT THE VERDICT: Based on current Indian judicial trends and the PROVIDED CONTEXT, what is the most likely outcome?
-4. ADVISE THE USER: What should be the immediate next legal steps?
+1. Identify the core legal issues raised by the facts.
+2. Map relevant facts to verified sections of BNS/BNSS/BSA 2023 (distinguishing historical IPC/CrPC/IEA equivalents when present).
+3. Outline key evidentiary gaps, procedural considerations, and questions requiring review by a qualified lawyer.
+4. NEVER fabricate case names, judgments, citations, or statutory provisions not grounded in the context.
 
-Provide a deep, professional analysis. If the Context contains similar past judgments or specific acts, YOU MUST CITE THEM.
-Case Scenario:
+If the context does not contain reliable authority for a point, explicitly state that verification is required.
+Fact Pattern:
 {scenario}
 """
     try:
-        return {"analysis": rotator.generate(prompt), "provider": rotator.last_provider}
+        return {
+            "analysis": rotator.generate(prompt),
+            "provider": rotator.last_provider,
+            "disclaimer": LEGAL_DISCLAIMER,
+        }
     except Exception as e:
         logger.warning(f"Logic solver FAISS fallback: {e}")
         records = vault.query_records(scenario, top_k=3)
@@ -669,19 +730,23 @@ Case Scenario:
                 for r in records
             )
             analysis = (
-                f"1. Core Legal Issues & Statutory Mapping:\n"
-                f"Based on your facts, the Knowledge Vault retrieved {len(records)} matching authorities:\n\n"
+                f"1. Retrieved Legal Authorities ({len(records)} match(es) from Knowledge Vault):\n\n"
                 f"{citations}\n\n"
-                f"2. Judicial Assessment & Next Steps:\n"
-                f"Verify procedural compliance under BNSS 2023 (FIR registration, seizure panchnama, and BSA Section 63 "
-                f"electronic certification) and evaluate bail eligibility under BNSS Sections 480/482."
+                f"2. Next Steps for Verification:\n"
+                f"Because no LLM provider is currently active, only raw excerpts from indexed sources are shown. "
+                f"Review procedural compliance and evidentiary requirements with a qualified advocate."
             )
         else:
             analysis = (
-                "1. Statutory Mapping: Evaluate applicability under Bharatiya Nyaya Sanhita (BNS), 2023 and BNSS, 2023.\n"
-                "2. Next Legal Steps: Preserve primary evidence under BSA Section 63, verify FIR/complaint particulars, and prepare appropriate bail or writ relief."
+                "No sufficiently relevant verified source was retrieved from the local Knowledge Vault for this fact pattern. "
+                "To prevent fabricated legal references, no sections or outcomes were invented. "
+                "Please add more specific legal details or consult official statutes and a qualified lawyer."
             )
-        return {"analysis": analysis, "provider": "faiss-retrieval"}
+        return {
+            "analysis": analysis,
+            "provider": "faiss-retrieval",
+            "disclaimer": LEGAL_DISCLAIMER,
+        }
 
 
 @app.post("/generate_assessment")
@@ -741,56 +806,64 @@ async def get_library(topic: str):
 
 @app.post("/library_search")
 async def library_search(data: dict):
-    query = data.get("query", "").strip()
+    query = validate_query_text(data.get("query", ""), field_name="query", min_len=2, max_len=500)
     records = vault.query_records(query, top_k=4)
-    prompt = f"""You are an expert Indian Legal Scholar with deep knowledge of all Indian laws, acts, and constitutional provisions.
+    if not records:
+        return {
+            "error": "No reliable matching records were found in the local Knowledge Vault for this query.",
+            "sources": [],
+            "provider": "faiss-retrieval",
+            "disclaimer": LEGAL_DISCLAIMER,
+        }
+    prompt = f"""You are an Indian legal research assistant providing general legal information (not legal advice).
 The user wants to learn about: "{query}"
 
-Using the PROVIDED LEGAL CONTEXT from the Knowledge Vault, provide a comprehensive, well-structured legal explanation. 
+Using ONLY the PROVIDED LEGAL CONTEXT from the Knowledge Vault, provide a clear, structured summary.
+Never invent statutes, sections, case names, or citations absent from the context.
 Respond with ONLY a valid JSON object. No markdown, no code blocks.
 
 {{
   "title": "Clear topic title",
-  "overview": "2-3 sentence overview of the legal concept based on the vault data",
+  "overview": "2-3 sentence overview based strictly on the retrieved vault data",
   "keyProvisions": ["Provision from vault 1", "Provision from vault 2", "Provision from vault 3"],
-  "relevantSections": "Specific sections/articles mentioned in the vault",
-  "landmarkCases": [{{"name": "Case name from vault", "ruling": "One-sentence ruling summary"}}],
-  "practicalImplication": "How this law affects common citizens in practice",
-  "recentAmendments": "Any recent amendments from BNS/BSA as seen in the vault"
+  "relevantSections": "Specific sections/articles present in the vault",
+  "landmarkCases": [{{"name": "Case name present in vault", "ruling": "One-sentence summary from vault"}}],
+  "practicalImplication": "General educational context on how these provisions operate",
+  "recentAmendments": "Amendments mentioned in the vault (or state if none appear in retrieved context)"
 }}"""
     try:
         text = rotator.generate(prompt).strip()
         parsed = extract_json(text)
         parsed["sources"] = list({r["source"] for r in records})
         parsed["provider"] = rotator.last_provider
+        parsed["disclaimer"] = LEGAL_DISCLAIMER
         return parsed
     except Exception as e:
         logger.warning(f"Library search FAISS fallback: {e}")
-        if records:
-            sources = list({r["source"] for r in records})
-            key_provisions = [r["text"][:260].replace("\n", " ").strip() + "..." for r in records[:3]]
-            return {
-                "title": f"{query.upper()} — Indian Legal Knowledge Vault",
-                "overview": f"Retrieved {len(records)} matching statutory and judicial records from the Nyaya AI FAISS Knowledge Vault ({', '.join(sources)}).",
-                "keyProvisions": key_provisions,
-                "relevantSections": f"Indexed from: {', '.join(sources)}",
-                "landmarkCases": [
-                    {
-                        "name": records[0]["source"],
-                        "ruling": records[0]["text"][:180].replace("\n", " ").strip() + "..."
-                    }
-                ],
-                "practicalImplication": "Consult the cited statutory sections alongside BNSS 2023 procedural safeguards and BSA 2023 evidentiary rules.",
-                "recentAmendments": "Cross-referenced against BNS 2023, BNSS 2023, and BSA 2023 archives in the Knowledge Vault.",
-                "sources": sources,
-                "provider": "faiss-retrieval"
-            }
-        return {"error": "No matching records found in the Knowledge Vault for this query."}
+        sources = list({r["source"] for r in records})
+        key_provisions = [r["text"][:260].replace("\n", " ").strip() + "..." for r in records[:3]]
+        return {
+            "title": f"{query.upper()} — Indian Legal Knowledge Vault",
+            "overview": f"Retrieved {len(records)} matching records from the Nyaya AI Knowledge Vault ({', '.join(sources)}). No LLM synthesis is currently active; excerpts below come directly from indexed sources.",
+            "keyProvisions": key_provisions,
+            "relevantSections": f"Indexed from: {', '.join(sources)}",
+            "landmarkCases": [
+                {
+                    "name": records[0]["source"],
+                    "ruling": records[0]["text"][:180].replace("\n", " ").strip() + "..."
+                }
+            ],
+            "practicalImplication": "Verify exact statutory text against official gazettes and consult a qualified advocate for case-specific advice.",
+            "recentAmendments": "Cross-reference current BNS/BNSS/BSA 2023 texts alongside historical provisions.",
+            "sources": sources,
+            "provider": "faiss-retrieval",
+            "disclaimer": LEGAL_DISCLAIMER,
+        }
 
 
 @app.post("/map_law")
 async def map_law(data: dict):
-    query = data.get("query", "").strip()
+    query = validate_query_text(data.get("query", ""), field_name="query", min_len=1, max_len=300)
     prompt = f"""You are an expert Indian Legal Assistant. The user wants to map a law related to: "{query}".
 Identify the relevant Indian Penal Code (IPC) section and its new equivalent in the Bharatiya Nyaya Sanhita (BNS).
 You must respond with ONLY a valid JSON object. Do not include any markdown formatting or code blocks like ```json.
@@ -946,7 +1019,7 @@ class OTPManager:
         self.rate_limits = {} # {email: [timestamps]}
 
     def _generate_otp(self):
-        return str(random.randint(100000, 999999))
+        return f"{secrets.randbelow(900000) + 100000:06d}"
 
     def _hash_otp(self, otp: str):
         return pwd_context.hash(otp)
@@ -1055,58 +1128,60 @@ otp_manager = OTPManager()
 
 @app.post("/send_otp")
 async def send_otp(req: dict):
-    email = req.get("email")
-    # Retrieve phone from DB or request
+    email = validate_query_text(req.get("email", ""), field_name="email", min_len=5, max_len=254).lower()
+    if "@" not in email or "." not in email.split("@")[-1]:
+        raise HTTPException(status_code=400, detail="A valid email address is required.")
     phone = req.get("phoneNumber")
-    
+
     if not phone:
-        # Try to look up phone from DB if it's a login flow
         try:
-            conn = sqlite3.connect("nyaya_users.db")
+            conn = sqlite3.connect(USERS_DB_PATH)
             c = conn.cursor()
             c.execute("SELECT phone_number FROM users WHERE email=?", (email,))
             res = c.fetchone()
             if res:
                 phone = res[0]
             conn.close()
-        except:
-            pass
+        except Exception as e:
+            logger.warning(f"OTP phone lookup failed: {e}")
 
     result = otp_manager.send_and_store(email, phone)
-    
-    if result == "RATE_LIMIT":
-        return {"status": "error", "message": "Too many requests. Try again later."}
-    
-    # In production, we don't return the OTP in JSON. 
-    # For user convenience during setup, we'll log it very clearly.
-    logger.info(f"--- NYAYA AI OTP DELIVERY ---")
-    logger.info(f"EMAIL: {email} | SMS: {phone}")
-    logger.info(f"OTP_CODE: {result['otp']}")
-    logger.info(f"Email Sent: {result['email_sent']} | SMS Sent: {result['sms_sent']}")
-    logger.info(f"-----------------------------")
 
-    return {
-        "status": "success", 
-        "message": "Verification code sent.",
-        "debug_otp": result['otp'] if not os.environ.get("PRODUCTION") else None
+    if result == "RATE_LIMIT":
+        raise HTTPException(status_code=429, detail="Too many requests. Try again later.")
+
+    # Never log plaintext OTPs or expose them unless explicitly opted in for local dev
+    logger.info(
+        f"OTP delivery attempt | email_sent={result['email_sent']} | sms_sent={result['sms_sent']}"
+    )
+
+    payload = {
+        "status": "success",
+        "message": "Verification code dispatched if delivery providers are configured.",
+        "email_sent": result["email_sent"],
+        "sms_sent": result["sms_sent"],
     }
+    if os.environ.get("ALLOW_DEBUG_OTP") == "1":
+        payload["debug_otp"] = result["otp"]
+    return payload
+
 
 @app.post("/verify_otp")
 async def verify_otp(data: dict):
-    email = data.get("email")
-    otp = data.get("otp")
-    
+    email = validate_query_text(data.get("email", ""), field_name="email", min_len=5, max_len=254).lower()
+    otp = validate_query_text(data.get("otp", ""), field_name="otp", min_len=4, max_len=10)
+
     status = otp_manager.verify(email, otp)
-    
+
     if status == "SUCCESS":
         try:
-            conn = sqlite3.connect("nyaya_users.db")
+            conn = sqlite3.connect(USERS_DB_PATH)
             c = conn.cursor()
             c.execute("UPDATE users SET verified=1 WHERE email=?", (email,))
             conn.commit()
             conn.close()
-        except:
-            pass
+        except Exception as e:
+            logger.warning(f"OTP user verification update failed: {e}")
         return {"status": "verified"}
     elif status == "EXPIRED":
         return {"status": "failed", "error": "Code expired. Please resend."}

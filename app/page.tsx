@@ -69,22 +69,22 @@ export default function Home() {
       >
         {activeTab === "trainer" && (
           <div className="space-y-8">
-            <div className="border-b border-[#C6A463]/20 pb-6">
-              <div className="text-[11px] font-mono uppercase tracking-[0.22em] text-[#C6A463] mb-2">
-                Judicial Chambers · Training &amp; Research Workbench
+            <div className="border-b border-[#38BDF8]/20 pb-6">
+              <div className="text-[11px] font-mono uppercase tracking-[0.22em] text-[#38BDF8] mb-2">
+                Nyaya AI · Research &amp; Training Workbench
               </div>
-              <h1 className="font-serif-display text-3xl sm:text-4xl lg:text-5xl font-bold text-[#FAF8F3] tracking-tight">
-                Trainer &amp; Simulation Suite
+              <h1 className="font-serif-display text-3xl sm:text-4xl lg:text-5xl font-bold text-[#F1F5F9] tracking-tight">
+                Legal Intelligence Suite
               </h1>
-              <p className="text-sm sm:text-base text-[#F7F4EC]/70 max-w-2xl mt-2 leading-relaxed">
-                Generate grounded case scenarios, analyze statutory issues, query the FAISS Knowledge
-                Vault, test doctrinal recall across 21 Indian acts, and argue before the Virtual Bench.
+              <p className="text-sm sm:text-base text-[#CBD5E1] max-w-2xl mt-2 leading-relaxed">
+                Generate grounded case scenarios, analyze statutory issues, query the verified
+                Legal Knowledge Engine, practice doctrinal assessments, and rehearse before the Virtual Bench.
               </p>
             </div>
             <Suspense
               fallback={
-                <div className="text-[#C6A463] animate-pulse text-xs tracking-widest uppercase py-8">
-                  Loading Judicial Module...
+                <div className="text-[#38BDF8] animate-pulse text-xs tracking-widest uppercase py-8">
+                  Loading Module...
                 </div>
               }
             >
